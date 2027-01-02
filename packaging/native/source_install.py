@@ -37,7 +37,7 @@ LOCKED_INPUTS = {
         "24876b72281d5427fc9c5c41cdb19a918815e9547e74c5eb4d2c93ac22e4a576"
     ),
     "frontend/package-lock.json": (
-        "de81d67e226eb26e5cca0500016ea9405a02b9b0065bb48aaf78c52afb7a3412"
+        "d224ced8b45c56a53497aacd08205589aead23641e0dc38ef7dea720c99dc338"
     ),
 }
 EXCLUDED = {
@@ -84,7 +84,10 @@ ROOT_FILES = (
     "BACKUP_RESTORE.md",
     "install_cyrnava.sh",
     "CHANGELOG.md",
-    "docs/native-release-notes-v0.1.3.md",
+    "docs/native-release-notes-v0.1.4.md",
+    "docs/native-installation.md",
+    "docs/folder-templates.md",
+    "docs/search.md",
     "install.sh",
     "update.sh",
     "desktop/install_engine.py",

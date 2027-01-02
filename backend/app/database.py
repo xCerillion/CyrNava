@@ -6,11 +6,21 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
+from app import folder_templates
 from app.profile import profile_lock, require_exclusive
-from app.search import create_index, index_note, require_index, search_notes
+from app.search import (
+    create_index,
+    index_note,
+    require_index,
+    search_notes,
+    verify_index,
+)
+
+SCHEMA = 6
 
 
 class NoteNotFound(Exception):
@@ -47,6 +57,31 @@ class DeletionConflict(Exception):
     pass
 
 
+class FolderConflict(Exception):
+    pass
+
+
+def check_destination(con, parent_id, ancestors):
+    """Validate the displayed destination in the folder write transaction."""
+    current = parent_id
+    seen = set()
+    actual = []
+    while current is not None:
+        if current in seen:
+            raise InvalidRelationship("Invalid destination hierarchy.")
+        seen.add(current)
+        row = con.execute(
+            "SELECT parent_id FROM folders WHERE id=?", (current,)
+        ).fetchone()
+        if row is None:
+            raise FolderNotFound
+        current = row["parent_id"]
+        if current is not None:
+            actual.append(current)
+    if actual != ancestors:
+        raise FolderConflict("Destination moved. Review its location.")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -77,91 +112,128 @@ class Database:
         with self.connect() as connection:
             # Serializes first startup/schema changes across local processes.
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 5:
+            if version < 0:
+                raise RuntimeError("Unsupported database schema")
+            if version > SCHEMA:
                 raise RuntimeError("Database schema is newer than this CyrNava version")
-            if version < 5:
+            if version == 5:
+                raise RuntimeError(
+                    "Preserve schema 5. Import a verified backup into a new workspace."
+                )
+            if version < SCHEMA:
                 require_exclusive(lock_descriptor)
             connection.execute("BEGIN IMMEDIATE")
-            if version < 2:
-                connection.execute("""
-                    CREATE TABLE folders (
-                        id TEXT PRIMARY KEY,
-                        parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT,
-                        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
-                        sort_order INTEGER NOT NULL DEFAULT 0,
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    )
-                """)
-                # M1's CHECK(folder_id IS NULL) cannot be removed with ALTER.
-                # This is the only table rebuilt; all existing fields copy verbatim.
-                connection.execute("""
-                    CREATE TABLE notes_m2 (
-                        id TEXT PRIMARY KEY,
-                        folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT,
-                        title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
-                        document_json TEXT NOT NULL CHECK (json_valid(document_json)),
-                        format_version INTEGER NOT NULL CHECK (format_version = 1),
-                        revision INTEGER NOT NULL CHECK (revision >= 1),
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    )
-                """)
-                if version == 1:
-                    connection.execute("""INSERT INTO notes_m2
-                        (id, folder_id, title, document_json, format_version,
-                         revision, created_at, updated_at)
-                        SELECT id, folder_id, title, document_json, format_version,
-                               revision, created_at, updated_at FROM notes""")
-                    connection.execute("DROP TABLE notes")
-                connection.execute("ALTER TABLE notes_m2 RENAME TO notes")
-                connection.execute("CREATE INDEX folders_parent ON folders(parent_id)")
-                connection.execute("CREATE INDEX notes_folder ON notes(folder_id)")
-                if connection.execute("PRAGMA foreign_key_check").fetchone():
-                    raise RuntimeError("Database migration found invalid relationships")
-                connection.execute("PRAGMA user_version = 2")
-            if version < 3:
-                connection.execute("""
-                    CREATE TABLE assets (
-                        id TEXT PRIMARY KEY,
-                        note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
-                        mime_type TEXT NOT NULL,
-                        byte_size INTEGER NOT NULL CHECK (byte_size > 0),
-                        disk_path TEXT NOT NULL UNIQUE,
-                        created_at TEXT NOT NULL
-                    )
-                """)
-                connection.execute("CREATE INDEX assets_note ON assets(note_id)")
-                connection.execute("PRAGMA user_version = 3")
-            if version < 4:
-                # Additive only: existing notes/assets and their relationships
-                # are not rebuilt or rewritten. Image snapshots travel with DB backups.
-                connection.execute("""
-                    CREATE TABLE templates (
-                        id TEXT PRIMARY KEY,
-                        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
-                        document_json TEXT NOT NULL CHECK (json_valid(document_json)),
-                        format_version INTEGER NOT NULL CHECK (format_version = 1),
-                        revision INTEGER NOT NULL CHECK (revision >= 1),
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    )
-                """)
-                connection.execute("""
-                    CREATE TABLE template_images (
-                        template_id TEXT NOT NULL
-                            REFERENCES templates(id) ON DELETE CASCADE,
-                        asset_id TEXT NOT NULL,
-                        mime_type TEXT NOT NULL,
-                        data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 10485760),
-                        PRIMARY KEY (template_id, asset_id)
-                    )
-                """)
-                connection.execute("PRAGMA user_version = 4")
-            if version < 5:
-                create_index(connection)
-                connection.execute("PRAGMA user_version = 5")
-            require_index(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] != version:
+                raise RuntimeError("Workspace changed during initialization")
+            if version == 0 and schema_definition(connection):
+                raise RuntimeError("Unversioned nonempty workspace")
+            if version < SCHEMA:
+                self._create_schema(connection, version)
+            else:
+                require_index(connection)
+            if schema_definition(connection) != expected_schema(SCHEMA, type(self)):
+                raise RuntimeError("Unexpected workspace schema")
+            folder_templates.validate_saved(connection)
+
+    @staticmethod
+    def _create_schema(connection, version):
+        if version < 2:
+            connection.execute("""
+                CREATE TABLE folders (
+                    id TEXT PRIMARY KEY,
+                    parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT,
+                    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            # M1's CHECK(folder_id IS NULL) cannot be removed with ALTER.
+            # This is the only table rebuilt; all existing fields copy verbatim.
+            connection.execute("""
+                CREATE TABLE notes_m2 (
+                    id TEXT PRIMARY KEY,
+                    folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT,
+                    title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+                    document_json TEXT NOT NULL CHECK (json_valid(document_json)),
+                    format_version INTEGER NOT NULL CHECK (format_version = 1),
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            if version == 1:
+                connection.execute("""INSERT INTO notes_m2
+                    (id, folder_id, title, document_json, format_version,
+                     revision, created_at, updated_at)
+                    SELECT id, folder_id, title, document_json, format_version,
+                           revision, created_at, updated_at FROM notes""")
+                connection.execute("DROP TABLE notes")
+            connection.execute("ALTER TABLE notes_m2 RENAME TO notes")
+            connection.execute("CREATE INDEX folders_parent ON folders(parent_id)")
+            connection.execute("CREATE INDEX notes_folder ON notes(folder_id)")
+            if connection.execute("PRAGMA foreign_key_check").fetchone():
+                raise RuntimeError("Database migration found invalid relationships")
+            connection.execute("PRAGMA user_version = 2")
+        if version < 3:
+            connection.execute("""
+                CREATE TABLE assets (
+                    id TEXT PRIMARY KEY,
+                    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                    mime_type TEXT NOT NULL,
+                    byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+                    disk_path TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                )
+            """)
+            connection.execute("CREATE INDEX assets_note ON assets(note_id)")
+            connection.execute("PRAGMA user_version = 3")
+        if version < 4:
+            # Additive only: existing notes/assets and their relationships
+            # are not rebuilt or rewritten. Image snapshots travel with DB backups.
+            connection.execute("""
+                CREATE TABLE templates (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+                    document_json TEXT NOT NULL CHECK (json_valid(document_json)),
+                    format_version INTEGER NOT NULL CHECK (format_version = 1),
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            connection.execute("""
+                CREATE TABLE template_images (
+                    template_id TEXT NOT NULL
+                        REFERENCES templates(id) ON DELETE CASCADE,
+                    asset_id TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND 10485760),
+                    PRIMARY KEY (template_id, asset_id)
+                )
+            """)
+            connection.execute("PRAGMA user_version = 4")
+        if version < 5:
+            create_index(connection)
+            connection.execute("PRAGMA user_version = 5")
+        require_index(connection)
+        connection.execute(folder_templates.CREATE_TABLE)
+        connection.execute("PRAGMA user_version = 6")
+
+    def _upgrade_staged_v5(self):
+        """Only for the private copy produced by verified offline unpack."""
+        with profile_lock(self.path.parent, offline=True), self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if (
+                connection.execute("PRAGMA user_version").fetchone()[0] != 5
+                or schema_definition(connection) != expected_schema(5)
+                or connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+            ):
+                raise RuntimeError("Expected an intact schema-5 workspace")
+            verify_index(connection)
+            self._create_schema(connection, 5)
+            if schema_definition(connection) != expected_schema(SCHEMA):
+                raise RuntimeError("Unexpected migrated schema")
 
     @staticmethod
     def _note(row: sqlite3.Row) -> dict:
@@ -310,12 +382,15 @@ class Database:
                 "notes": self._summaries(connection),
             }
 
-    def create_folder(self, name: str, parent_id: str | None):
+    def create_folder(self, name: str, parent_id: str | None, ancestors=None):
         identifier = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            self._check_parent(connection, parent_id)
+            if ancestors is None:
+                self._check_parent(connection, parent_id)
+            else:
+                check_destination(connection, parent_id, ancestors)
             connection.execute(
                 """INSERT INTO folders
                    (id, parent_id, name, sort_order, created_at, updated_at)
@@ -449,3 +524,28 @@ class Database:
                 "DELETE FROM folders WHERE id = ?",
                 [(key,) for key in reversed(ordered)],
             )
+
+
+def schema_definition(connection):
+    return {
+        name: " ".join(sql.split())
+        for name, sql in connection.execute(
+            "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL"
+        )
+    }
+
+
+@lru_cache(maxsize=4)
+def expected_schema(version, database_type=Database):
+    # Derive the historical layouts from the same DDL, never a live profile.
+    with Database(Path(":memory:")).connect() as connection:
+        database_type._create_schema(connection, 0)
+        result = schema_definition(connection)
+    if version < 6:
+        result.pop("folder_templates")
+    if version < 5:
+        result = {k: v for k, v in result.items() if not k.startswith("note_search")}
+    if version < 4:
+        result.pop("templates")
+        result.pop("template_images")
+    return result

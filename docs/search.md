@@ -124,16 +124,9 @@ executed, uploaded or requested from an external service.
 
 1. Wait for **Saved**, close the app and stop every desktop/development backend.
 2. Make and retain a verified backup following [backup/restore](../BACKUP_RESTORE.md).
-   The updated backup tool supports schemas 3, 4 and 5 before any migration.
-3. Start the reviewed updated backend normally. Startup adds the projection,
-   FTS table/triggers and existing-note backfill in **one transaction**, then sets
-   `PRAGMA user_version=5`. Foreign-key and FTS external-content integrity checks
-   must succeed before commit. Canonical note rows are never rewritten by this step.
-4. If an old cooperating backend is still running, migration refuses rather than
-   allowing that backend to keep saving without the new indexing code. Stop it
-   normally and retry. Never remove the lock file to bypass the refusal.
-5. Repeat startup leaves one index row per note. A schema-5 profile missing search
-   objects fails startup with a repair hint; it is not silently reset. Use rebuild.
+   The backup tool supports schemas 3 through 6.
+3. Use the verified native updater from v0.1.3 or follow the copy migration procedure for older workspaces. The active schema-6 copy retains the schema-5 search index. A failed check blocks activation. Stop on unexplained differences and keep the originals.
+4. Use **Offline rebuild** for a damaged derived index on a supported working copy. Never repair a backup in place.
 
 The migration holds an exclusive profile lock through commit. Current-schema
 startup/serving uses shared locks. Linux `fcntl` locks protect cooperating backends
@@ -141,9 +134,7 @@ and tools; external SQLite tools do not participate and must also be stopped.
 If the Python SQLite build lacks FTS5, startup fails clearly and rolls migration
 back; select a Python/SQLite build with FTS5 rather than installing a new service.
 
-Older application code refuses schema 5. There is **no in-place downgrade**. Use
-the retained pre-upgrade backup in a separate profile if returning to old code;
-edits made after that backup will not be in the older copy. Existing data paths
+v0.1.3 refuses schema 6. Keep the original schema-5 generation for paired rollback. Edits in separate generations are not merged. Existing data paths
 remain `$XDG_DATA_HOME/engage/` (absolute XDG value), otherwise
 `~/.local/share/engage/`. The search index is private data in the same SQLite file.
 
@@ -163,8 +154,7 @@ Stop all backends. From the checkout's `backend/` directory:
 The full directory contains `engage.sqlite3` and `assets/`; it is not the XDG parent.
 Do not run both commands unless you intend to rebuild both selected profiles.
 The tool rejects running backends, missing profiles, symlinks, repository paths
-and non-schema-5 databases. A restored schema-3/4 runtime profile must first be
-started with this code to upgrade. It never creates a new profile for a typo.
+and databases outside schemas 5 and 6. Migrate older copies first. It never creates a new profile for a typo.
 
 Rebuild takes an exclusive lock, validates canonical notes/relationships/images
 read-only using the existing backup validator, then replaces **only** search

@@ -11,7 +11,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2]), str(HERE.parents[2] / "backend")]
-from app.database import Database
+from app.database import SCHEMA, Database
 
 from desktop.native import build_identity
 from desktop.native.storage import Profile
@@ -140,7 +140,7 @@ def test_future_schema_refusal_preserves_database_bytes(tmp_path):
             "Synthetic rollback", [{"type": "paragraph", "content": []}], 1
         )
         with db.connect() as connection:
-            connection.execute("PRAGMA user_version=6")
+            connection.execute(f"PRAGMA user_version={SCHEMA + 1}")
         before = hashlib.sha256(profile.database.read_bytes()).hexdigest()
         with pytest.raises(RuntimeError, match="newer"):
             db.initialize()

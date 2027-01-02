@@ -65,6 +65,14 @@ def make_case(root):
         1,
         {"document_json": [{"type": "image", "props": {"url": asset["url"]}}]},
     )
+    # Historical R11 requires the exact schema-5 layout. Only this newly
+    # created synthetic fixture predates folder templates.
+    with db.connect() as connection:
+        count = connection.execute("SELECT count(*) FROM folder_templates")
+        assert count.fetchone()[0] == 0
+        connection.execute("DROP TABLE folder_templates")
+        connection.execute("PRAGMA user_version=5")
+    assert migration.inspect(source)["schema"] == 5
     (profile / ".instance.lock").write_bytes(b"")
     (profile / "active-workspace.json").write_bytes(
         core.encode({"version": 1, "workspace": selection})

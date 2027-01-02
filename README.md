@@ -1,10 +1,10 @@
 # CyrNava
 
-**v0.1.3 · local knowledge workspace · native Ubuntu desktop**
+**v0.1.4 · local knowledge workspace · native Ubuntu desktop**
 
 CyrNava organizes cybersecurity learning and documentation into nested folders and rich-text notes. SQLite stores your documents and templates. Your screenshots live alongside the database. Editing, search, saving and recovery work offline without an account. Optional Google Drive publication sends only the saved content you select and confirm.
 
-[Fresh installation](#fresh-installation) · [Update](#update-an-existing-installation) · [Backups and rollback](#backups-and-rollback) · [Google Drive](#optional-google-drive-setup) · [Release notes](docs/native-release-notes-v0.1.3.md)
+[Fresh installation](#fresh-installation) · [Update](#update-an-existing-installation) · [Backups and rollback](#backups-and-rollback) · [Google Drive](#optional-google-drive-setup) · [Release notes](docs/native-release-notes-v0.1.4.md)
 
 ## Fresh installation
 
@@ -12,7 +12,7 @@ Use **Ubuntu 26.04 LTS x86_64 with GNOME Wayland** as your normal user. Read the
 
 The canonical repository is [xCerillion/CyrNava](https://github.com/xCerillion/CyrNava). The [immutable v0.1.1 release](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.1) predates the account rename. Its two published scripts still request the former location. Do not reuse those scripts. Existing installations can continue working offline.
 
-Use one procedure below after [v0.1.3 is published](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.3). Start in a fresh terminal as your normal user. Never run the scripts with sudo. Keep the versioned script hash from a trusted copy of these instructions.
+Use one procedure below after [v0.1.4 is published](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.4). Start in a fresh terminal as your normal user. Never run the scripts with sudo. Keep the versioned script hash from a trusted copy of these instructions.
 
 Each script verifies the current GitHub owner and repository IDs and the latest stable immutable release. It checks the source asset URL, size, SHA-256 and source inventory. Only the exact archived v0.1.1 ZIP can carry its historical repository identity. GitHub and the reviewed publisher remain the trust anchors.
 
@@ -21,7 +21,7 @@ set -eu
 umask 077
 work=$(mktemp -d)
 cd "$work"
-curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o install.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.3/install.sh
+curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o install.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.4/install.sh
 printf '%s  %s\n' d98627967d41aac9dd9df7a823466aed524f2756c4d8882200bb6cae0274471c install.sh | sha256sum --check -
 bash ./install.sh
 ```
@@ -32,21 +32,29 @@ bash ./install.sh
 
 ## Update an existing installation
 
-For an existing supported source-online desktop release, finish all edits and uploads, wait for **Saved**, then close every CyrNava window. Preserve a separate verified stopped-profile backup before upgrading. Keep the previous release and your system keyring. The reviewed direct upgrade to v0.1.3 starts at v0.1.2. If you have an earlier version, stop and review the [version-specific upgrade guidance](docs/native-installation.md#manual-source-updates-recovery-and-uninstall) first. Do not reuse a saved v0.1.1 script or edit any installed files.
+For an existing supported source-online desktop release, finish all edits and uploads, wait for **Saved**, then close every CyrNava window. Preserve a separate verified stopped-profile backup before upgrading. Keep the previous release and your system keyring. The direct upgrade to v0.1.4 requires the reviewed v0.1.3 release and an active schema-5 workspace. If you have an earlier version, stop and review the [version-specific upgrade guidance](docs/native-installation.md#manual-source-updates-recovery-and-uninstall) first. Do not reuse a saved v0.1.1 script or edit any installed files.
 
 ```bash
 set -eu
 umask 077
 work=$(mktemp -d)
 cd "$work"
-curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o update.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.3/update.sh
+curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o update.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.4/update.sh
 printf '%s  %s\n' af883dd51dd80e75450df36e6bf89e7eb3dbae59d73d518421d5c64e9fe3d524 update.sh | sha256sum --check -
 bash ./update.sh
 ```
 
-The updater reports the installed and published versions. An identical verified release exits without rebuilding or touching the installed program or workspace. A supported upgrade verifies the installed program and dependencies, confirms the application is stopped, creates a private backup and checkpoint, and switches the existing launcher to the new release only after validation. No workspace import or schema change is needed. Stop on an incompatible install, busy lock or unresolved journal.
+The updater reports the installed and published versions. An identical verified release exits without rebuilding or touching the installed program or workspace. A supported upgrade verifies the installed program and dependencies, confirms the application is stopped, creates a private backup and checkpoint, and switches the existing launcher to the new release only after validation. The updater migrates a verified copy of the active workspace to schema 6. It keeps the schema-5 original, inactive generations and previous release. Allow space for backups, staging and both generations. Stop on an incompatible install, busy lock or unresolved journal.
 
 After success, run the printed check. Open **Super → CyrNava** and verify the sidebar version, active workspace, notes, folders, screenshots and preferences before editing. Use the same Ubuntu account and XDG paths.
+
+## Reuse a folder structure
+
+Select a folder and choose **Save folder as template**. Review the hierarchy, name the template and save. Only folder names and relationships are captured. Notes, files and screenshots stay in their original folders.
+
+Choose **New folder**, pick the destination and a saved **Starting structure**, then enter a new root name. Click and release the destination picker to scroll or select a path. Escape dismisses it without changing the selection. Expand the preview to check the tree and choose **Create** once. The entire hierarchy is created in one transaction. A name conflict leaves existing folders intact. If the outcome is uncertain, refresh and inspect the destination before trying again.
+
+Use **Manage templates → Folder templates** to rename or remove a saved structure. Previously created folders stay independent. See [limits and recovery](docs/folder-templates.md).
 
 ## Adjust the display
 
@@ -60,13 +68,13 @@ The native profile at `$XDG_DATA_HOME/cyrnava/native` holds all workspace genera
 
 - **Interrupted download** — if activation never started, check connectivity and free space and rerun the same script.
 - **Interrupted transaction** — leave the application closed. Keep all journals, releases and backups. From the verified source directory printed by the script, run the recovery command below only when `transaction.json` exists and the interruption has been reviewed.
-- **Completed upgrade** — to select the prior compatible program, first close CyrNava and make another verified backup of current data. Use the rollback command once. It preserves the current workspace and does not rewind the database or Drive content.
+- **Completed upgrade** — stop and back up again. Binary-only rollback across schemas is refused. The explicit paired operation below selects v0.1.3 with its preserved schema-5 workspace. A second paired operation from the same verified v0.1.4 tools returns to the retained schema-6 workspace. Each keeps its own edits. There is no automatic merge, reverse conversion or remote rollback.
 
 ```bash
 program="${XDG_DATA_HOME:-$HOME/.local/share}/cyrnava-application"
 # Choose only the applicable command after review. Remove its leading comment marker.
 # bash ./install_cyrnava.sh recover --root "$program"
-# bash ./install_cyrnava.sh rollback --root "$program"
+# bash ./install_cyrnava.sh rollback --root "$program" --select-preserved-workspace
 ```
 
 Stop if a guard refuses recovery. Never remove a retained release, lock or journal to force an update. See [native maintenance](docs/native-installation.md#manual-source-updates-recovery-and-uninstall).
@@ -123,7 +131,7 @@ To reuse your own structure, open the source note, choose **Save as template**, 
 
 **Manage templates** lists all templates and allows custom rename/delete with deletion confirmation. Built-ins cannot be renamed or deleted. To change a custom template's content, create a new template from an edited note, then optionally delete the old one. Names need not be unique. A custom template supports up to **50 MiB total copied images**; existing per-image and document limits still apply. Failures stay visible and do not create partial notes/templates.
 
-Custom templates are private application data in the existing external SQLite database, included in offline backup/restore. Templates were introduced in schema 4; current startup adds the schema-5 search index without rewriting existing notes or assets. Before upgrading an everyday profile, stop CyrNava and take a backup using [BACKUP_RESTORE.md](BACKUP_RESTORE.md). Older application code cannot open schema 5: keep a pre-upgrade backup if rollback may be needed.
+Note and folder templates are private workspace data in SQLite and travel with verified backups. See [backup and recovery](BACKUP_RESTORE.md) before switching versions or generations.
 
 ## Full-text search
 
@@ -133,7 +141,7 @@ Opening another result waits for pending uploads and saves. A failed save or unr
 
 The local `GET /api/search` API uses SQLite FTS5. See the [user/API, upgrade and offline rebuild guide](docs/search.md).
 
-Stop every backend and retain a verified pre-upgrade backup before first startup: this code upgrades the external database to **schema 5**. Previous application code refuses that schema. No new packages or remote services are required; Python’s SQLite runtime must include FTS5.
+The active database requires **schema 6** and SQLite FTS5. Preserve historical data and migrate a verified copy using [the recovery guide](BACKUP_RESTORE.md). Starting a backend against a schema-5 database will refuse editing.
 
 ## Screenshots
 
@@ -319,4 +327,4 @@ No BlockNote XL package is used.
 
 ## Development
 
-See [testing](#testing), [architecture](docs/architecture.md) and the [changelog](CHANGELOG.md). The current native source-first release is described in the [release notes](docs/native-release-notes-v0.1.3.md).
+See [testing](#testing), [architecture](docs/architecture.md) and the [changelog](CHANGELOG.md). The current native source-first release is described in the [release notes](docs/native-release-notes-v0.1.4.md).

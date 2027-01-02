@@ -8,6 +8,13 @@ def test_health_contract(client):
 def test_route_surface(client):
     assert [(route.path, route.methods) for route in client.app.routes] == [
         ("/api/lifecycle", {"GET"}),
+        ("/api/folder-templates", {"GET"}),
+        ("/api/folder-templates/capture-preview/{source_folder_id}", {"GET"}),
+        ("/api/folder-templates/{template_id}", {"GET"}),
+        ("/api/folder-templates", {"POST"}),
+        ("/api/folder-templates/{template_id}", {"PATCH"}),
+        ("/api/folder-templates/{template_id}", {"DELETE"}),
+        ("/api/folder-templates/{template_id}/folders", {"POST"}),
         ("/api/templates", {"GET"}),
         ("/api/templates", {"POST"}),
         ("/api/templates/{template_id}", {"PATCH"}),

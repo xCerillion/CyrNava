@@ -19,10 +19,10 @@ def rebuild(profile: Path):
         raise BackupError("Choose an existing CyrNava profile directory.")
     with profile_lock(profile, offline=True):
         # Read-only canonical validation; never attempt to repair damaged notes.
-        validate_profile(profile)
+        validate_profile(profile, repair_search=True)
         with Database(database).connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            if connection.execute("PRAGMA user_version").fetchone()[0] != 5:
+            if connection.execute("PRAGMA user_version").fetchone()[0] not in (5, 6):
                 raise BackupError(
                     "Start the updated application once to upgrade first."
                 )

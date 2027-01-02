@@ -313,6 +313,6 @@ def test_m2_migration_preserves_every_existing_note_field(tmp_path):
     database.initialize()
     with database.connect() as connection:
         assert tuple(connection.execute("SELECT * FROM notes").fetchone()) == before
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert not connection.execute("PRAGMA foreign_key_check").fetchall()
     assert database.get(original["id"]) == original

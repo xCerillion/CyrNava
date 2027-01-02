@@ -13,17 +13,15 @@ import tempfile
 import time
 import zipfile
 from contextlib import contextmanager
-from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
 from app import __version__
 from app.backup import BackupError, digest, safe_path, validate_backup, validate_profile
-from app.database import Database
+from app.database import SCHEMA, Database, expected_schema, schema_definition
 from app.search import verify_index
 
 FORMAT = 2
-SCHEMA = 5
 MAX_DATABASE = 512 * 1024**2
 MAX_TOTAL = 2 * 1024**3
 MAX_FILES = 20000
@@ -88,35 +86,6 @@ def source_guard(source):
         yield source
 
 
-def schema_definition(connection):
-    return {
-        name: " ".join(sql.split())
-        for name, sql in connection.execute(
-            "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL"
-        )
-    }
-
-
-@lru_cache(maxsize=3)
-def expected_schema(version):
-    with tempfile.TemporaryDirectory(prefix="cyrnava-schema-") as tmp:
-        db = Database(Path(tmp) / "engage.sqlite3")
-        db.initialize()
-        with db.connect() as connection:
-            result = schema_definition(connection)
-        if version < 5:
-            result = {
-                k: v for k, v in result.items() if not k.startswith("note_search")
-            }
-        if version < 4:
-            result = {
-                k: v
-                for k, v in result.items()
-                if k not in ("templates", "template_images")
-            }
-        return result
-
-
 def inspect(directory, *, backup=False):
     directory = safe_path(directory)
     if not directory.is_dir():
@@ -157,8 +126,8 @@ def inspect(directory, *, backup=False):
     connection = sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)
     try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (3, 4, 5):
-            raise BackupError("Supported source schemas: 3, 4, 5. No downgrades.")
+        if version not in (3, 4, 5, 6):
+            raise BackupError("Supported source schemas: 3, 4, 5, 6. No downgrades.")
         actual_schema = schema_definition(connection)
         if actual_schema != expected_schema(version):
             raise BackupError("Unexpected database schema; no SQL was transformed.")
@@ -167,7 +136,10 @@ def inspect(directory, *, backup=False):
         ).fetchone():
             raise BackupError("Saved document exceeds the migration size limit.")
         if version >= 4:
-            for table in ("templates", "template_images"):
+            tables = ["templates", "template_images"]
+            if version >= 6:
+                tables.append("folder_templates")
+            for table in tables:
                 if (
                     connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                     > MAX_FILES
@@ -218,7 +190,14 @@ def content_fingerprint(directory):
             row[0]
             for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
-        for table in ("folders", "notes", "assets", "templates", "template_images"):
+        for table in (
+            "folders",
+            "notes",
+            "assets",
+            "templates",
+            "template_images",
+            "folder_templates",
+        ):
             if table not in tables:
                 continue
             # Empty new template tables do not alter the fingerprint.
@@ -470,17 +449,31 @@ def migrate(
     started = time.monotonic()
     try:
         progress("validating-backup")
+        with regular(archive, MAX_TOTAL + MAX_MANIFEST + MAX_FILES * 512) as stream:
+            archive_digest = hashlib.file_digest(stream, "sha256").hexdigest()
         summary = unpack(archive, stage)
         initial_contents = content_fingerprint(stage)
         checkpoint("extracted")
         progress("upgrading-schema")
-        Database(stage / "engage.sqlite3").initialize()
-        with Database(stage / "engage.sqlite3").connect() as connection:
+        staged = Database(stage / "engage.sqlite3")
+        if summary["schema"] == 5:
+            staged._upgrade_staged_v5()
+        else:
+            staged.initialize()
+        with staged.connect() as connection:
             verify_index(connection)
         checkpoint("upgraded")
         result = inspect(stage)
+        # The database changes during migration. Asset bytes must remain exact.
+        original_assets = {
+            k: v for k, v in summary["files"].items() if k.startswith("assets/")
+        }
+        restored_assets = {
+            k: v for k, v in result["files"].items() if k.startswith("assets/")
+        }
         if (
-            result["schema"] != SCHEMA
+            restored_assets != original_assets
+            or result["schema"] != SCHEMA
             or result["counts"] != summary["counts"]
             or content_fingerprint(stage) != initial_contents
         ):
@@ -495,7 +488,7 @@ def migrate(
             shutil.copyfileobj(src, dst, 1024 * 1024)
             dst.flush()
             os.fsync(dst.fileno())
-        if digest(backup_path) != digest(archive):
+        if digest(backup_path) != archive_digest:
             raise BackupError("Recovery backup copy failed validation.")
         # Source-format manifest is provenance, not a checksum for upgraded bytes.
         (stage / "manifest.json").unlink()

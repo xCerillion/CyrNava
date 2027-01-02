@@ -276,7 +276,7 @@ def validate_manifest(manifest):
     if "maintenance" in manifest:
         operations = support(Path(__file__).parent, "native_operations")
         require(
-            manifest["maintenance"] == operations.CONTRACT,
+            manifest["maintenance"] in (operations.CONTRACT, operations.LEGACY),
             "Unsupported maintenance contract",
         )
         for name in ("native_operations.py", "native_profile_check.py"):
@@ -924,6 +924,10 @@ def deployment_paths(root, disposable):
 
 def journal_checkpoint(root, journal, phase):
     journal["phase"] = phase
+    require(
+        len(json.dumps(journal, sort_keys=True, indent=2).encode()) < 32 * 1024**2,
+        "Journal exceeds safe recovery limit",
+    )
     durable(root / "transaction.json", journal)
 
 
@@ -1351,6 +1355,12 @@ def main():
             command_parser.add_argument("--" + name, type=Path)
         command_parser.add_argument("--fingerprint")
         command_parser.add_argument("--candidate-sha256")
+    rollback = sub.add_parser("rollback")
+    rollback.add_argument(
+        "--select-preserved-workspace",
+        action="store_true",
+        help="Select the paired earlier or later generation. New edits stay in their own generation.",
+    )
     restore = sub.add_parser("reinstall")
     restore.add_argument("--reuse-preserved-data", action="store_true", required=True)
     for command_parser in (
@@ -1358,7 +1368,7 @@ def main():
         restore,
         sub.add_parser("recover"),
         sub.add_parser("uninstall"),
-        sub.add_parser("rollback"),
+        rollback,
     ):
         command_parser.add_argument("--root", required=True, type=Path)
         command_parser.add_argument("--disposable", action="store_true")
@@ -1378,6 +1388,8 @@ def main():
                 if args.operation != "reinstall"
                 else {"reuse_preserved_data": args.reuse_preserved_data}
             )
+            if args.operation == "rollback" and args.select_preserved_workspace:
+                options["select_preserved_workspace"] = True
             result = function(
                 maintenance_api(), args.root, disposable=args.disposable, **options
             )

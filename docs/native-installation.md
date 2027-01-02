@@ -6,7 +6,7 @@ Start with the [current entry-point instructions](../README.md#fresh-installatio
 The project is maintained by Cerillion at [xCerillion/CyrNava](https://github.com/xCerillion/CyrNava).
 Use [GitHub Releases](https://github.com/xCerillion/CyrNava/releases) for published
 assets. The scripts attached to v0.1.1 predate the rename. Keep those originals
-only for provenance. Use the [v0.1.3 scripts](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.3) for new downloads.
+only for provenance. Use the [v0.1.4 scripts](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.4) for new downloads.
 The desktop does not poll GitHub. Existing installations need no account,
 workspace, AppArmor or launcher migration for this rename.
 
@@ -185,17 +185,8 @@ The updater prepares the new source, frontend and pinned environment separately,
 then uses the accepted N3 stopped-client audit/checkpoint/journal/activation engine.
 It refuses active locks, changed installed code/providers, incompatible schema or
 consumer inputs, trust-mode transitions, changed same-version updates and
-insufficient space. In addition to identical consumers, the updater recognizes
-the reviewed v0.1.0 to v0.1.1 transition, updates from either build to
-v0.1.2 and the v0.1.2 to v0.1.3 transition. Both source contracts and packaged
-application inventories are pinned for each transition. Generated build identity
-must match. Only the application version in the npm lock changed for v0.1.3.
-The public scripts select the latest stable release, including when run from
-an older download. If you need the intermediate v0.1.2 release, stop and
-obtain its exact verified source archive and version-specific instructions.
-Do not use the pre-rename scripts or reinstall over an existing workspace.
-Other source pairs still require identical frontend inputs. Schema 5, the
-local storage contract, Qt, dependencies and bootstrap stay unchanged.
+insufficient space. The only reviewed upgrade into v0.1.4 is from the canonical source-online v0.1.3 installation with active schema 5. Both versions, maintenance contracts and application inventories are pinned. The Qt family, dependency versions and bootstrap stay unchanged. Previous release pairs remain historical. If running an earlier version, stop and review the exact intermediate releases. Download scripts select the latest stable release even when saved earlier.
+
 The inventory detects drift. Authenticate the reviewed source independently.
 
 For a source-online upgrade, while the application and profile locks are
@@ -215,13 +206,20 @@ active workspace and origin. A portable notes backup omits Qt preferences and
 drafts. If access, checkpoint validation or space checks fail, stop. Do not
 reinstall, initialize an empty workspace or replace a database.
 
-After upgrading, verify the active workspace, folders, notes, images, settings
-and drafts before editing. Preserve the prior release. For a reviewed compatible
-binary rollback close the client, back up current data again, then run
-`bash ./install_cyrnava.sh rollback --root ABSOLUTE-ROOT` from the reviewed
-newer source. This switches the selected binary and retains current profile data.
-Recovery of an interrupted transaction and rollback of a completed update are
-separate operations. Never discard a retained release or journal to force a retry.
+### Schema 6 activation and recovery
+
+The installer verifies a portable schema-5 archive from the stopped checkpoint, unpacks it independently and migrates a separate copy. It verifies canonical rows, search and assets, and copies the stopped browser profile for the new generation at the same origin. Keep the continuation record, original browser data and both workspaces together. The upgraded copy continues the original Drive identity. Explicit imports have their own identity. Inactive generations stay unchanged. Selecting an older supported schema through workspace recovery migrates a new copy. That separate import leaves browser drafts with their original generation.
+
+Workspace selection and program activation are two guarded switches. An unfinished journal blocks startup. Keep every program, profile, checkpoint and journal. After review use the verified v0.1.4 source directory and absolute installation root. Recovery of an interrupted update uses `bash ./install_cyrnava.sh recover --root ABSOLUTE-ROOT`. Stop on any verification error.
+
+After success check the selected workspace, notes, screenshots, folders, display and drafts before editing. For rollback, save and stop again and verify a new separate backup. A binary-only rollback cannot cross schemas. To deliberately select the earlier application **and** the retained workspace together, use the v0.1.4 tools.
+
+```bash
+program="${XDG_DATA_HOME:-$HOME/.local/share}/cyrnava-application"
+bash ./install_cyrnava.sh rollback --root "$program" --select-preserved-workspace
+```
+
+Run once, then check the selected version and workspace. To return to v0.1.4, stop, back up again and repeat from the same v0.1.4 tools. The retained generations keep separate edits. Neither direction transfers changes between schemas. Avoid Drive publication from an older copy. Restoring a database from backup is a separate operation. See [backup and recovery](../BACKUP_RESTORE.md).
 
 #### Optional Google Drive publication
 
@@ -249,14 +247,10 @@ integrity-repair bypass.
 
 For interruption, preserve private logs and use the shared engine's explicit
 `bash ./install_cyrnava.sh recover --root ABSOLUTE-ROOT` after review. Existing
-`bash ./uninstall_cyrnava.sh --root ABSOLUTE-ROOT` removes managed activation only;
+`bash ./install_cyrnava.sh uninstall --root ABSOLUTE-ROOT` removes managed activation only;
 data, checkpoints and version payloads remain. Explicit retained reinstall uses
 `bash ./install_cyrnava.sh reinstall --root ABSOLUTE-ROOT --reuse-preserved-data`.
-Rollback is an explicit compatible-code operation, not database rollback.
-
-Use [Backup and recovery](../BACKUP_RESTORE.md) for portable copies. Imports create
-new workspaces and intentionally exclude browser appearance/drafts. Normal updates
-and reinstall preserve the selected workspace, origin and existing Qt profile.
+Binary rollback within a compatible data contract preserves the active selection. Cross-schema selection follows the procedure above. Portable imports create independent workspaces without browser appearance or drafts.
 The app works offline after dependencies and installation are complete.
 
 ## Historical offline signed-package guide
