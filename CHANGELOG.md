@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Adjust application zoom from 80% to 150% and editor text from 12 to 28 px in the persistent **View** menu. Use keyboard shortcuts or drag the slider to see changes immediately.
+- Keep display choices across restarts. Reset zoom and editor text separately or together, including the active theme’s font default.
+- Update from the reviewed v0.1.2 desktop release without a schema migration or new dependencies. Saved formatting, screenshots and Google Drive exports are unchanged. See the [release notes](docs/native-release-notes-v0.1.3.md).
+
 ## 0.1.2
 
 - Use the canonical xCerillion/CyrNava repository and verify its numeric owner and repository identities before downloading native releases.

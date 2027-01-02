@@ -261,6 +261,21 @@ class ExportTests(unittest.TestCase):
         )
         return "note:" + self.other["id"]
 
+    def test_display_settings_leave_markdown_and_screenshot_unchanged(self):
+        note = self.note["id"]
+        self.assertIn("1 new", self.export("note", note))
+        original = deepcopy(self.remote.bodies)
+        self.assertTrue(original[self.remote.item("note:" + note)["id"]])
+        self.assertEqual(
+            original[self.remote.item("asset:" + self.asset)["id"]], self.pixels
+        )
+        for zoom, font in ((150, 28), (80, 12)):
+            self.profile.write_settings(
+                "display.json", {"version": 1, "zoom": zoom, "font": font}
+            )
+            self.assertIn("1 unchanged", self.export("note", note))
+            self.assertEqual(self.remote.bodies, original)
+
     def test_update_confirm_same_id_and_repeat(self):
         ref = self.change()
         old = deepcopy(self.remote.item(ref))

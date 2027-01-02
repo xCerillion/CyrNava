@@ -345,6 +345,46 @@ class SourceEngineTests(unittest.TestCase):
                         ):
                             operations.compatible(engine, *pair)
 
+    def test_display_release_requires_exact_reviewed_transition(self):
+        old = copy.deepcopy(self.manifest)
+        old["version"] = "0.1.2"
+        old["files"][operations.IDENTITY] = self.info(b"candidate")
+        new = copy.deepcopy(old)
+        new["version"] = "0.1.3"
+        new["source_contract"]["frontend_sha256"] = sha(b"display styles")
+        new["files"]["application/desktop/native/display.py"] = self.info(b"display")
+        with (
+            patch.object(
+                operations, "IDENTITY_RELEASE", operations.source_binding(old)
+            ),
+            patch.object(operations, "DISPLAY_RELEASE", operations.source_binding(new)),
+        ):
+            operations.compatible(engine, old, new)
+            with self.assertRaises(ValueError):
+                operations.compatible(engine, new, old)
+            for side in (0, 1):
+                for field in (
+                    "version",
+                    "contract",
+                    "application/desktop/native/display.py",
+                    operations.IDENTITY,
+                    "requirements.lock",
+                    "cyrnava-native",
+                ):
+                    pair = copy.deepcopy([old, new])
+                    changed = pair[side]
+                    if field == "version":
+                        changed[field] = "0.1.1"
+                    elif field == "contract":
+                        changed["source_contract"]["frontend_sha256"] = sha(b"drift")
+                    else:
+                        changed["files"][field] = self.info(b"drift")
+                    with (
+                        self.subTest(side=side, field=field),
+                        self.assertRaises(ValueError),
+                    ):
+                        operations.compatible(engine, *pair)
+
     def test_source_frontend_output_can_vary_only_with_identical_inputs(self):
         old = copy.deepcopy(self.manifest)
         new = copy.deepcopy(old)

@@ -1,6 +1,7 @@
 /* Palette values are centralized in cyrnavaTheme.ts. The single background
    fallback also works before React installs Mantine's local CSS variables. */
 :root[data-cyrnava-theme="true"] {
+  --editor-default: 18px;
   color-scheme: dark;
   --surface: var(--cyrnava-bg-primary, #050507);
   --sidebar: var(--cyrnava-bg-secondary);
@@ -96,8 +97,8 @@
   background: radial-gradient(ellipse at 100% 0, rgb(50 136 208 / 12%), transparent 35%), var(--surface);
   box-shadow: 0 0 7px rgb(50 136 208 / 12%), inset -1px 0 2px rgb(112 48 176 / 35%);
 }
-:root[data-cyrnava-theme="true"] .bn-editor { background: transparent; color: var(--text); font-size: 18px; line-height: 1.55; padding: 4px 60px 60px; min-height: 65vh; }
-:root[data-cyrnava-theme="true"] .bn-editor h1 { font-size: 52px; line-height: 1.2; }
+:root[data-cyrnava-theme="true"] .bn-editor { background: transparent; color: var(--text); line-height: 1.55; padding: 4px 60px 60px; min-height: 65vh; }
+:root[data-cyrnava-theme="true"] .bn-editor h1 { font-size: calc(var(--cyrnava-editor-size, var(--editor-default)) * 52 / 18); line-height: 1.2; }
 :root[data-cyrnava-theme="true"] .bn-editor [data-content-type="codeBlock"] { background: var(--cyrnava-bg-secondary); color: var(--text); }
 :root[data-cyrnava-theme="true"] .bn-editor a { color: var(--cyrnava-accent-blue-light); }
 :root[data-cyrnava-theme="true"] dialog { background: var(--cyrnava-bg-secondary); box-shadow: 0 0 18px rgb(50 136 208 / 15%); }
@@ -119,5 +120,7 @@
   :root[data-cyrnava-theme="true"] .title-row { flex-wrap: wrap; }
   :root[data-cyrnava-theme="true"] #note-title { flex-basis: 100%; }
   :root[data-cyrnava-theme="true"] .bn-editor { padding: 24px; }
-  :root[data-cyrnava-theme="true"] .bn-editor h1 { font-size: 36px; }
+  :root[data-cyrnava-theme="true"] .bn-editor h1 { font-size: calc(var(--cyrnava-editor-size, var(--editor-default)) * 2); }
+  /* BlockNote's default H2 is also 2em. Keep the compact heading hierarchy. */
+  :root[data-cyrnava-theme="true"] .bn-editor h2 { font-size: calc(var(--cyrnava-editor-size, var(--editor-default)) * 1.65); }
 }

@@ -127,19 +127,26 @@ class Profile:
         self.select_paths(selection)
 
     def remember_port(self, port):
-        temporary = self.root / ".desktop.json.new"
+        self.write_settings("desktop.json", {"version": 1, "port": port})
+        self.port = port
+
+    def write_settings(self, name, data):
+        if name not in {"desktop.json", "display.json"}:
+            raise ValueError("Unexpected desktop setting")
+        temporary = self.root / ("." + name + ".new")
         fd = open_private(temporary)
         with os.fdopen(fd, "w") as stream:
-            json.dump({"version": 1, "port": port}, stream)
+            # fdopen does not truncate a longer staging file left by interruption.
+            stream.truncate(0)
+            json.dump(data, stream)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, self.config)
+        os.replace(temporary, self.root / name)
         directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             os.fsync(directory)
         finally:
             os.close(directory)
-        self.port = port
 
     def close(self):
         if self.lock is not None:

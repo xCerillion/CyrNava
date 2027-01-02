@@ -6,7 +6,7 @@ Start with the [current entry-point instructions](../README.md#fresh-installatio
 The project is maintained by Cerillion at [xCerillion/CyrNava](https://github.com/xCerillion/CyrNava).
 Use [GitHub Releases](https://github.com/xCerillion/CyrNava/releases) for published
 assets. The scripts attached to v0.1.1 predate the rename. Keep those originals
-only for provenance. Use the [v0.1.2 scripts](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.2) for new downloads.
+only for provenance. Use the [v0.1.3 scripts](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.3) for new downloads.
 The desktop does not poll GitHub. Existing installations need no account,
 workspace, AppArmor or launcher migration for this rename.
 
@@ -186,10 +186,14 @@ then uses the accepted N3 stopped-client audit/checkpoint/journal/activation eng
 It refuses active locks, changed installed code/providers, incompatible schema or
 consumer inputs, trust-mode transitions, changed same-version updates and
 insufficient space. In addition to identical consumers, the updater recognizes
-the reviewed v0.1.0 to v0.1.1 transition and direct upgrades from either
-reviewed build to v0.1.2. Both source contracts and packaged application
-inventories are pinned for each transition. Generated build identity must
-match. Only the application version in the npm lock changed for v0.1.2.
+the reviewed v0.1.0 to v0.1.1 transition, updates from either build to
+v0.1.2 and the v0.1.2 to v0.1.3 transition. Both source contracts and packaged
+application inventories are pinned for each transition. Generated build identity
+must match. Only the application version in the npm lock changed for v0.1.3.
+The public scripts select the latest stable release, including when run from
+an older download. If you need the intermediate v0.1.2 release, stop and
+obtain its exact verified source archive and version-specific instructions.
+Do not use the pre-rename scripts or reinstall over an existing workspace.
 Other source pairs still require identical frontend inputs. Schema 5, the
 local storage contract, Qt, dependencies and bootstrap stay unchanged.
 The inventory detects drift. Authenticate the reviewed source independently.

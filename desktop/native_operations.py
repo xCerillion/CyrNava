@@ -151,6 +151,11 @@ IDENTITY_RELEASE = (
     "9c1926af31c715152b77fc8cc0cdd115a95ba335f46eb686b37501d25ca98975",
     "6cc4de1cab4aef8a190bf458d3756d27b9c9a5e26282b840f3e6a29ef2a358a1",
 )
+DISPLAY_RELEASE = (
+    "0.1.3",
+    "639310380b3ea2fa0ccdba652a064cc35ca3b5c71bf52a32c5ed97a23621ec26",
+    "23bf158acf93e9e7e8f3a983094ab08d7981fa87b36f7d4802b4392e0689ee75",
+)
 IDENTITY = "application/desktop/native/build_identity.py"
 
 
@@ -203,6 +208,7 @@ def compatible(engine, old, new):
                 and (
                     pair == FF027_PAIR
                     or (pair[0] in FF027_PAIR and pair[1] == IDENTITY_RELEASE)
+                    or pair == (IDENTITY_RELEASE, DISPLAY_RELEASE)
                 ),
                 "Unreviewed source inputs for this update",
             )
