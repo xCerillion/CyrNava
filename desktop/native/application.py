@@ -12,6 +12,7 @@ from . import build_identity
 from .backend import SOURCE, Backend
 from .build_identity import ICON_PATH, WINDOW_TITLE
 from .dialogs import choose_draft_destination, choose_images
+from .display import Display
 from .policy import (
     download_allowed,
     navigation_allowed,
@@ -177,6 +178,8 @@ def run(*, offer_import=False):
         view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         notice = NoticePage(web_profile, view)
         view.setPage(notice)
+        view.setZoomFactor(window.view.zoomFactor())
+        window.page.zoomFactorChanged.connect(view.setZoomFactor)
         view.setWindowTitle("CyrNava — Third-party notices")
         view.resize(800, 650)
         view.show()
@@ -233,6 +236,7 @@ def run(*, offer_import=False):
             self.timer.setInterval(100)
             self.timer.timeout.connect(self.poll_close)
             self.timer.start()
+            self.display = Display(self, profile)
             action = self.menuBar().addAction("Backup and recovery…")
             action.triggered.connect(self.open_maintenance)
             add_drive_menu(self, profile, backend)
@@ -249,6 +253,7 @@ def run(*, offer_import=False):
 
         def closeEvent(self, event):
             if self.allow_close:
+                self.display.shutdown()
                 event.accept()
                 return
             event.ignore()
@@ -365,6 +370,7 @@ def run(*, offer_import=False):
     try:
         result = app.exec()
     finally:
+        window.display.shutdown()
         for number, handler in old_signals.items():
             signal.signal(number, handler)
         if window.drive is not None:

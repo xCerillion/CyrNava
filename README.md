@@ -1,10 +1,10 @@
 # CyrNava
 
-**v0.1.2 · local knowledge workspace · native Ubuntu desktop**
+**v0.1.3 · local knowledge workspace · native Ubuntu desktop**
 
 CyrNava organizes cybersecurity learning and documentation into nested folders and rich-text notes. SQLite stores your documents and templates. Your screenshots live alongside the database. Editing, search, saving and recovery work offline without an account. Optional Google Drive publication sends only the saved content you select and confirm.
 
-[Fresh installation](#fresh-installation) · [Update](#update-an-existing-installation) · [Backups and rollback](#backups-and-rollback) · [Google Drive](#optional-google-drive-setup) · [Release notes](docs/native-release-notes-v0.1.2.md)
+[Fresh installation](#fresh-installation) · [Update](#update-an-existing-installation) · [Backups and rollback](#backups-and-rollback) · [Google Drive](#optional-google-drive-setup) · [Release notes](docs/native-release-notes-v0.1.3.md)
 
 ## Fresh installation
 
@@ -12,7 +12,7 @@ Use **Ubuntu 26.04 LTS x86_64 with GNOME Wayland** as your normal user. Read the
 
 The canonical repository is [xCerillion/CyrNava](https://github.com/xCerillion/CyrNava). The [immutable v0.1.1 release](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.1) predates the account rename. Its two published scripts still request the former location. Do not reuse those scripts. Existing installations can continue working offline.
 
-Use one procedure below after [v0.1.2 is published](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.2). Start in a fresh terminal as your normal user. Never run the scripts with sudo. Keep the versioned script hash from a trusted copy of these instructions.
+Use one procedure below after [v0.1.3 is published](https://github.com/xCerillion/CyrNava/releases/tag/v0.1.3). Start in a fresh terminal as your normal user. Never run the scripts with sudo. Keep the versioned script hash from a trusted copy of these instructions.
 
 Each script verifies the current GitHub owner and repository IDs and the latest stable immutable release. It checks the source asset URL, size, SHA-256 and source inventory. Only the exact archived v0.1.1 ZIP can carry its historical repository identity. GitHub and the reviewed publisher remain the trust anchors.
 
@@ -21,7 +21,7 @@ set -eu
 umask 077
 work=$(mktemp -d)
 cd "$work"
-curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o install.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.2/install.sh
+curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o install.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.3/install.sh
 printf '%s  %s\n' d98627967d41aac9dd9df7a823466aed524f2756c4d8882200bb6cae0274471c install.sh | sha256sum --check -
 bash ./install.sh
 ```
@@ -32,14 +32,14 @@ bash ./install.sh
 
 ## Update an existing installation
 
-For an existing supported source-online desktop release, finish all edits and uploads, wait for **Saved**, then close every CyrNava window. Preserve a separate verified stopped-profile backup before upgrading. Keep the previous release and your system keyring. For v0.1.0 or v0.1.1, download the corrected v0.1.2 updater directly in a fresh terminal. Do not reuse a saved v0.1.1 script or edit any installed files.
+For an existing supported source-online desktop release, finish all edits and uploads, wait for **Saved**, then close every CyrNava window. Preserve a separate verified stopped-profile backup before upgrading. Keep the previous release and your system keyring. The reviewed direct upgrade to v0.1.3 starts at v0.1.2. If you have an earlier version, stop and review the [version-specific upgrade guidance](docs/native-installation.md#manual-source-updates-recovery-and-uninstall) first. Do not reuse a saved v0.1.1 script or edit any installed files.
 
 ```bash
 set -eu
 umask 077
 work=$(mktemp -d)
 cd "$work"
-curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o update.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.2/update.sh
+curl -fL --proto '=https' --proto-redir '=https' --max-time 120 -o update.sh https://github.com/xCerillion/CyrNava/releases/download/v0.1.3/update.sh
 printf '%s  %s\n' af883dd51dd80e75450df36e6bf89e7eb3dbae59d73d518421d5c64e9fe3d524 update.sh | sha256sum --check -
 bash ./update.sh
 ```
@@ -47,6 +47,12 @@ bash ./update.sh
 The updater reports the installed and published versions. An identical verified release exits without rebuilding or touching the installed program or workspace. A supported upgrade verifies the installed program and dependencies, confirms the application is stopped, creates a private backup and checkpoint, and switches the existing launcher to the new release only after validation. No workspace import or schema change is needed. Stop on an incompatible install, busy lock or unresolved journal.
 
 After success, run the printed check. Open **Super → CyrNava** and verify the sidebar version, active workspace, notes, folders, screenshots and preferences before editing. Use the same Ubuntu account and XDG paths.
+
+## Adjust the display
+
+Open **View** in the desktop application. Change **Application Zoom** from 80% to 150% using the buttons, Ctrl++ or Ctrl+=, and Ctrl+−. Ctrl+0 resets zoom. Drag the **Editor Font Size** slider from 12 to 28 px or use the arrow keys for 1 px steps. The menu stays open as you adjust the controls. Press Escape or click outside to close it.
+
+**Reset to Theme Default** restores the editor size for the active theme. **Reset All Display Settings** also returns zoom to 100%. Display preferences apply across workspaces in the same profile and survive restarts. They do not change saved notes, images or exports.
 
 ## Backups and rollback
 
@@ -313,4 +319,4 @@ No BlockNote XL package is used.
 
 ## Development
 
-See [testing](#testing), [architecture](docs/architecture.md) and the [changelog](CHANGELOG.md). The current native source-first release is described in the [release notes](docs/native-release-notes-v0.1.2.md).
+See [testing](#testing), [architecture](docs/architecture.md) and the [changelog](CHANGELOG.md). The current native source-first release is described in the [release notes](docs/native-release-notes-v0.1.3.md).

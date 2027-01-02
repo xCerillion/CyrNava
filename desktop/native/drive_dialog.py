@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QVBoxLayout,
+    QWidget,
 )
 
 from .drive_auth import CANCELLED, Connection, DriveError
@@ -78,15 +80,23 @@ class DriveDialog(QDialog):
         self.pending_disconnect = False
         self.launch_failed = False
         self.setWindowTitle("CyrNava — Google Drive")
-        self.setMinimumWidth(640)
-        layout = QVBoxLayout(self)
+        # Keep the expanded form reachable at large native fonts and on small screens.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        outer.addWidget(self.scroll)
+        content = QWidget()
+        self.scroll.setWidget(content)
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(12)
         self.status = label("")
-        font = self.status.font()
-        font.setPointSizeF(15)
-        font.setBold(True)
-        self.status.setFont(font)
+        if getattr(parent, "display", None) is not None:
+            parent.page.zoomFactorChanged.connect(self.scale_heading)
+            self.scale_heading(parent.view.zoomFactor())
+        else:
+            self.scale_heading(1.0)
         layout.addWidget(self.status)
         self.identity = label("")
         layout.addWidget(self.identity)
@@ -189,6 +199,19 @@ class DriveDialog(QDialog):
         self.expiration.timeout.connect(self.expired)
         self.expiration.start(1000)
         self.render()
+
+    @Slot(float)
+    def scale_heading(self, factor):
+        font = self.status.font()
+        font.setPointSizeF(15 * factor)
+        font.setBold(True)
+        self.status.setFont(font)
+
+    def sizeHint(self):
+        hint = self.scroll.widget().sizeHint()
+        hint.setWidth(max(640, hint.width() + 32))
+        hint.setHeight(hint.height() + 16)
+        return hint.boundedTo(self.screen().availableGeometry().size() * 0.9)
 
     def clear_preview(self):
         self.plan = None

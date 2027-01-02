@@ -1095,3 +1095,84 @@ test('desktop close does not silently discard an unsubmitted management form', a
     await expect(page.getByRole('dialog').getByLabel('Note title')).toHaveValue('Unsubmitted title');
   } finally { await env.shutdown(); await rm(env.directory, { recursive: true, force: true }); }
 });
+
+
+test('display only: typography, stored image, autosave and pending edits', async ({ page }) => {
+  const env = await environment();
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (['PATCH', 'POST', 'PUT', 'DELETE'].includes(request.method())) writes.push(request.method());
+  });
+  const size = (px: number | null) => page.evaluate((value) => {
+    document.documentElement.style.setProperty('--cyrnava-editor-size', value ? value + 'px' : '');
+  }, px);
+  try {
+    await env.start();
+    const note = await (await fetch(env.api + '/api/notes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Display fixture', document_json: [
+        { type: 'heading', props: { level: 1 }, content: [{ type: 'text', text: 'Heading', styles: {} }] },
+        { type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: 'Section', styles: {} }] },
+        { type: 'codeBlock', content: [{ type: 'text', text: 'const example = 1;', styles: {} }] },
+      ] }),
+    })).json();
+    const png = execFileSync(python, ['-c', 'from PIL import Image;import sys;Image.new("RGB",(400,150),"navy").save(sys.stdout.buffer,format="PNG")']);
+    const asset = await (await fetch(env.api + '/api/assets?note_id=' + note.id, {
+      method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png,
+    })).json();
+    const url = env.api + '/api/notes/' + note.id;
+    const response = await fetch(url, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: note.revision, document_json: [...note.document_json,
+        { type: 'image', props: { url: asset.url, previewWidth: 300 }, children: [] },
+        { type: 'paragraph', content: [] }] }),
+    });
+    expect(response.ok).toBe(true);
+    const before = await getJson(url);
+    const bytes = async () => Buffer.from(await (await fetch(env.api + asset.url)).arrayBuffer());
+    const original = await bytes();
+    expect(original.length).toBeGreaterThan(100);
+    await page.goto(env.url);
+    await page.getByRole('treeitem', { name: 'Note Display fixture' }).click();
+    await saved(page);
+    const editor = page.getByRole('textbox', { name: 'Note content' });
+    const instance = await editor.elementHandle();
+    const theme = page.getByRole('combobox', { name: 'Appearance' });
+    await expect(editor.locator('img').first()).toBeVisible();
+    for (const mode of ['light', 'dark', 'cyrnava']) {
+      await theme.selectOption(mode);
+      for (const px of [12, 28, null]) {
+        await size(px);
+        const expected = px ?? (mode === 'cyrnava' ? 18 : 16);
+        await expect(editor).toHaveCSS('font-size', expected + 'px');
+        await expect(editor.locator('pre code')).toHaveCSS('font-size', expected + 'px');
+        const font = (selector: string) => editor.locator(selector).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        await expect.poll(async () => (await font('h1')) > (await font('h2')) && (await font('h2')) > expected).toBe(true);
+      }
+      await size(23);
+    }
+    await page.setViewportSize({ width: 600, height: 445 });
+    await size(28);
+    await expect(editor.locator('h1')).toHaveCSS('font-size', '56px');
+    await expect.poll(() => editor.locator('h2').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(46.2);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.waitForTimeout(1100);
+    expect(writes).toEqual([]);
+    expect(await getJson(url)).toEqual(before);
+    expect(await bytes()).toEqual(original);
+    expect(await instance!.evaluate((el) => el.isConnected)).toBe(true);
+    await lastParagraphEnd(page, editor);
+    await page.keyboard.type('Pending edit');
+    await size(28); await size(12); await size(null);
+    await expect.poll(() => writes.length).toBe(1);
+    await saved(page); await page.waitForTimeout(900);
+    const after = await getJson(url);
+    expect(writes).toEqual(['PATCH']);
+    expect(after.revision).toBe(before.revision + 1);
+    expect(JSON.stringify(after.document_json)).toContain('Pending edit');
+    expect(after.document_json.find((b: AssetBlock) => b.type === 'image').props.previewWidth).toBe(300);
+    expect(await bytes()).toEqual(original);
+  } finally {
+    await env.shutdown(); await rm(env.directory, { recursive: true, force: true });
+  }
+});
