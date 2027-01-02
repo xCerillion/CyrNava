@@ -9,7 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from app.migration import content_fingerprint, inspect
 from tests.test_folder_templates import previous as schema_five
 
