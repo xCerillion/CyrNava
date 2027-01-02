@@ -7,7 +7,7 @@ import { getTemplates } from '../templates';
 import type { TemplateSummary } from '../templates';
 
 export interface DialogState {
-  kind: 'new-folder' | 'new-note' | 'rename' | 'move' | 'delete' | 'save-template';
+  kind: 'new-note' | 'rename' | 'move' | 'delete' | 'save-template';
   target?: TreeItem; parent: string | null; note?: Note; impact?: DeletionImpact;
 }
 interface Props {
@@ -23,7 +23,7 @@ export function ManagementDialog({ state, data, busy, error, onClose, onSubmit }
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [templateAttempt, setTemplateAttempt] = useState(0);
   const selectedTemplate = templates.find((item) => item.id === templateId);
-  const title = state.kind === 'new-folder' ? 'New folder' : state.kind === 'new-note' ? 'New note'
+  const title = state.kind === 'new-note' ? 'New note'
     : state.kind === 'save-template' ? 'Save as template'
     : `${state.kind === 'rename' ? 'Rename' : state.kind === 'move' ? 'Move' : 'Delete'} ${label}`;
   const names = new Map(data.folders.map((f) => [f.id, f.name]));
@@ -45,7 +45,12 @@ export function ManagementDialog({ state, data, busy, error, onClose, onSubmit }
   useEffect(() => { if (!busy) ref.current?.querySelector<HTMLElement>('input, select, button')?.focus(); }, [busy]);
   return <dialog ref={ref} aria-labelledby="management-title" aria-describedby={state.kind === 'delete' ? 'deletion-description' : undefined}
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-    onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); } }}>
+    onKeyDown={(event) => {
+      // Let the picker consume Escape first. A closed select uses the dialog's native cancel event.
+      if (event.key !== 'Escape' || (event.target instanceof Element && event.target.closest('#destination'))) return;
+      event.preventDefault(); event.stopPropagation();
+      if (!busy) onClose();
+    }}>
     <h2 id="management-title">{title}</h2>
     <form onSubmit={(event) => { event.preventDefault(); if (!busy && (!templateId || selectedTemplate)) onSubmit(value, selectedTemplate); }}>
       {state.kind === 'delete' ? <>

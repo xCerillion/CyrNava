@@ -365,7 +365,7 @@ def test_schema3_migration_and_old_backup_restore_preserve_existing_rows(
     with sqlite3.connect(path) as connection:
         assert tuple(connection.execute("SELECT * FROM notes").fetchone()) == old_note
         assert connection.execute("SELECT * FROM assets").fetchall() == old_assets
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
     with TestClient(create_app(restored / "engage.sqlite3")) as client:
         assert client.get(f"/api/notes/{note['id']}").json() == note
         assert client.get(asset["url"]).status_code == 200

@@ -50,19 +50,23 @@ class Journal:
 def install_guard(path):
     with sqlite3.connect(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
+        create_guard(connection)
+
+
+def create_guard(connection):
+    connection.execute(
+        f"CREATE TABLE IF NOT EXISTS {TABLE} "
+        "(id INTEGER PRIMARY KEY CHECK(id=1), marker TEXT NOT NULL, "
+        "armed INTEGER NOT NULL CHECK(armed IN (0,1)))"
+    )
+    connection.execute(f"INSERT OR IGNORE INTO {TABLE} VALUES (1, ?, 0)", (MARKER,))
+    for action in ("INSERT", "UPDATE", "DELETE"):
         connection.execute(
-            f"CREATE TABLE IF NOT EXISTS {TABLE} "
-            "(id INTEGER PRIMARY KEY CHECK(id=1), marker TEXT NOT NULL, "
-            "armed INTEGER NOT NULL CHECK(armed IN (0,1)))"
+            f"CREATE TRIGGER IF NOT EXISTS p5a_block_{action.lower()} "
+            f"BEFORE {action} ON notes "
+            f"WHEN (SELECT armed FROM {TABLE} WHERE id=1)=1 "
+            "BEGIN SELECT RAISE(ABORT, 'P5A synthetic no-write boundary'); END"
         )
-        connection.execute(f"INSERT OR IGNORE INTO {TABLE} VALUES (1, ?, 0)", (MARKER,))
-        for action in ("INSERT", "UPDATE", "DELETE"):
-            connection.execute(
-                f"CREATE TRIGGER IF NOT EXISTS p5a_block_{action.lower()} "
-                f"BEFORE {action} ON notes "
-                f"WHEN (SELECT armed FROM {TABLE} WHERE id=1)=1 "
-                "BEGIN SELECT RAISE(ABORT, 'P5A synthetic no-write boundary'); END"
-            )
 
 
 def fingerprints(connection):
@@ -126,6 +130,12 @@ def verify_boundary(path, expected, journal):
 
 def instrument_database(base, journal):
     class ObservedDatabase(base):
+        @staticmethod
+        def _create_schema(connection, version):
+            # The disposable fixture has a distinct, strictly checked schema.
+            base._create_schema(connection, version)
+            create_guard(connection)
+
         def initialize(self):
             # A mistaken fixture config must never convert an existing workspace.
             # Restart is allowed only for this harness's already marked database.
@@ -144,7 +154,6 @@ def instrument_database(base, journal):
                     if marker != (MARKER,):
                         raise ValueError("Existing non-fixture database refused")
             super().initialize()
-            install_guard(self.path)
             journal.emit("fixture_database_ready")
 
         @contextmanager

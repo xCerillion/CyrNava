@@ -46,11 +46,11 @@ class IndependentAuditorTests(unittest.TestCase):
                 "--profile",
                 str(profile),
             ]
-            for schema in (5, 6):
+            for target, schema in ((5, 5), (5, 6), (6, 5), (6, 6), (6, 7)):
                 migration.write_text(
-                    f'def inspect(path): return {{"schema":{schema},"counts":{{"notes":0,"folders":0,"assets":0}}}}\n'
+                    f'SCHEMA = {target}\ndef inspect(path): return {{"schema":{schema},"counts":{{"notes":0,"folders":0,"assets":0}}}}\n'
                 )
-                output = base / f"schema-{schema}.json"
+                output = base / f"schema-{target}-{schema}.json"
                 result = subprocess.run(
                     command + ["--output", str(output)],
                     stdin=subprocess.DEVNULL,
@@ -59,13 +59,13 @@ class IndependentAuditorTests(unittest.TestCase):
                     timeout=10,
                     check=False,
                 )
-                if schema == 5:
+                if schema == target:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(json.loads(output.read_bytes())["status"], "PASS")
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(output.exists())
-                    self.assertIn("supports schema 5", result.stderr)
+                    self.assertIn("Incompatible workspace schema", result.stderr)
 
 
 if __name__ == "__main__":

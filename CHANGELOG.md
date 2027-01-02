@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Save a folder hierarchy as a reusable template. Preview the destination and create the entire tree in one transaction without copying any notes or assets.
+- Open the destination picker with a click, scroll without holding the button and dismiss it without changing the selection. Manage saved structures separately from note templates.
+- Upgrade from v0.1.3 by migrating a verified copy to schema 6. The original schema-5 workspace remains available. Rollback selects a compatible pair and does not merge edits. See the [release notes](docs/native-release-notes-v0.1.4.md).
+
 ## 0.1.3
 
 - Adjust application zoom from 80% to 150% and editor text from 12 to 28 px in the persistent **View** menu. Use keyboard shortcuts or drag the slider to see changes immediately.

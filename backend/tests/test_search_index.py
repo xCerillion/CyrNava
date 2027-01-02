@@ -96,7 +96,7 @@ def test_schema4_backfill_preserves_every_canonical_field_and_is_idempotent(
         assert [row["note_id"] for row in result["results"]] == [note["id"]]
         assert client.get(f"/api/notes/{note['id']}").json() == note
     with Database(database_path).connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert (
             connection.execute("SELECT COUNT(*) FROM note_search_documents").fetchone()[
                 0
@@ -274,7 +274,7 @@ def test_rebuild_refuses_legacy_schema_and_invalid_canonical_data(
     assert snapshot(database_path) == before
 
 
-def test_schema5_backup_restore_and_readonly_validation(
+def test_schema6_backup_restore_and_readonly_validation(
     database_path, document, tmp_path
 ):
     seed(database_path, document)

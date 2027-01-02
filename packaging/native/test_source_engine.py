@@ -270,6 +270,7 @@ class SourceEngineTests(unittest.TestCase):
     def test_ff027_review_binds_both_inventories_and_contracts(self):
         old = copy.deepcopy(self.manifest)
         old["files"][operations.IDENTITY] = self.info(b"candidate")
+        old["maintenance"] = operations.LEGACY
         old["version"] = "0.1.0"
         new = copy.deepcopy(old)
         new["version"] = "0.1.1"
@@ -316,6 +317,7 @@ class SourceEngineTests(unittest.TestCase):
         builds = []
         for version in ("0.1.0", "0.1.1", "0.1.2"):
             build = copy.deepcopy(self.manifest)
+            build["maintenance"] = operations.LEGACY
             build["version"] = version
             build["files"][operations.IDENTITY] = self.info(b"candidate")
             build["source_contract"]["frontend_sha256"] = sha(version.encode())
@@ -347,6 +349,7 @@ class SourceEngineTests(unittest.TestCase):
 
     def test_display_release_requires_exact_reviewed_transition(self):
         old = copy.deepcopy(self.manifest)
+        old["maintenance"] = operations.LEGACY
         old["version"] = "0.1.2"
         old["files"][operations.IDENTITY] = self.info(b"candidate")
         new = copy.deepcopy(old)
@@ -384,6 +387,48 @@ class SourceEngineTests(unittest.TestCase):
                         self.assertRaises(ValueError),
                     ):
                         operations.compatible(engine, *pair)
+
+    def test_only_exact_schema_five_to_six_pair_is_approved(self):
+        old = copy.deepcopy(self.manifest)
+        old.update(version="0.1.3", maintenance=operations.LEGACY)
+        old["files"][operations.IDENTITY] = self.info(b"candidate")
+        new = copy.deepcopy(old)
+        new.update(version="0.1.4", maintenance=operations.CONTRACT)
+        new["source_contract"]["application_sha256"] = sha(b"new migration")
+        with self.assertRaises(ValueError):
+            operations.compatible(engine, old, new)
+        with (
+            patch.object(operations, "DISPLAY_RELEASE", operations.source_binding(old)),
+            patch.object(operations, "FOLDER_RELEASE", operations.source_binding(new)),
+        ):
+            operations.compatible(engine, old, new)
+            for side in (0, 1):
+                for key in (
+                    "version",
+                    "source_contract",
+                    "files",
+                    "apparmor",
+                    "maintenance",
+                ):
+                    pair = copy.deepcopy([old, new])
+                    changed = pair[side]
+                    if key == "files":
+                        changed["files"]["application/unexpected.py"] = self.info(
+                            b"other"
+                        )
+                    elif key == "source_contract":
+                        changed[key]["frontend_sha256"] = sha(b"other")
+                    elif key == "version":
+                        changed[key] = "0.1.8"
+                    else:
+                        changed[key] = {}
+                    with (
+                        self.subTest(side=side, key=key),
+                        self.assertRaises(ValueError),
+                    ):
+                        operations.compatible(engine, *pair)
+            with self.assertRaises(ValueError):
+                operations.compatible(engine, new, old)
 
     def test_source_frontend_output_can_vary_only_with_identical_inputs(self):
         old = copy.deepcopy(self.manifest)

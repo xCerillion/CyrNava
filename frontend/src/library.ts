@@ -13,8 +13,8 @@ export interface DeletionImpact {
 export function getTree(signal?: AbortSignal): Promise<DirectoryData> {
   return request('/api/tree', { method: 'GET' }, signal);
 }
-export function createFolder(name: string, parent_id: string | null): Promise<Folder> {
-  return request('/api/folders', { method: 'POST', body: JSON.stringify({ name, parent_id }) });
+export function createFolder(name: string, parent_id: string | null, ancestor_ids?: string[]): Promise<Folder> {
+  return request('/api/folders', { method: 'POST', body: JSON.stringify({ name, parent_id, ancestor_ids }) });
 }
 export function updateFolder(id: string, changes: { name?: string; parent_id?: string | null }): Promise<Folder> {
   return request(`/api/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) });

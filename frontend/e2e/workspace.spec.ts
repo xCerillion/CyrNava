@@ -1176,3 +1176,322 @@ test('display only: typography, stored image, autosave and pending edits', async
     await env.shutdown(); await rm(env.directory, { recursive: true, force: true });
   }
 });
+
+test('folder templates · capture, destination, navigation, protected documents and management', async ({ page }, info) => {
+  const env = await environment();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const action = (name: string) => dialog.getByRole('button', { name, exact: true });
+  const folder = (name: string) => page.getByRole('treeitem', { name: 'Folder ' + name, exact: true });
+  const tree = () => getJson(env.api + '/api/tree');
+  const inventory = () => getJson(env.api + '/api/folder-templates');
+  const notes = () => getJson(env.api + '/api/templates');
+  try {
+    await env.start();
+    await page.goto(env.url);
+    await button('New folder').click();
+    await expect(dialog.getByText(/No folder templates/)).toBeVisible();
+    await expect(dialog.getByLabel('Destination folder')).toHaveValue('');
+    await expect(dialog.getByLabel('Starting structure')).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(button('New folder')).toBeFocused();
+    await create(page, 'folder', 'Book club');
+    await create(page, 'folder', 'Reading');
+    await create(page, 'folder', 'Résumé 東京');
+    await create(page, 'note', 'Keep this note');
+    await saved(page);
+    const original = await tree();
+    const noteUrl = env.api + '/api/notes/' + original.notes[0].id;
+    const png = join(env.directory, 'page.png');
+    execFileSync(python, ['-c', 'from PIL import Image;import sys;Image.new("RGB",(32,20),"blue").save(sys.argv[1])', png]);
+    const upload = await fetch(env.api + '/api/assets?note_id=' + original.notes[0].id, {
+      method: 'POST', headers: { 'content-type': 'image/png' }, body: await readFile(png),
+    });
+    expect(upload.status).toBe(201);
+    const image = await upload.json();
+    const note = await getJson(noteUrl);
+    const patch = await fetch(noteUrl, { method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ revision: note.revision, document_json: [...note.document_json,
+        { type: 'image', props: { url: image.url }, children: [] }] }) });
+    expect(patch.status).toBe(200);
+    await page.reload(); await saved(page);
+    const savedNote = await getJson(noteUrl);
+    const imageBytes = async () => Buffer.from(await (await fetch(env.api + image.url)).arrayBuffer());
+    const bytes = await imageBytes(); expect(bytes.length).toBeGreaterThan(50);
+    const noteTemplates = await notes();
+    const writes: string[] = [];
+    page.on('request', (req) => { if (req.method() === 'PATCH' && req.url().includes('/api/notes/')) writes.push(req.url()); });
+    await button('New folder').click();
+    await expect(dialog.getByLabel('Destination folder')).toHaveValue(savedNote.folder_id);
+    await action('Cancel').click();
+    await folder('Book club').click();
+    await page.getByRole('combobox', { name: 'Appearance', exact: true }).selectOption('light');
+    await button('Save folder as template').click();
+    await expect(dialog.getByLabel('Template name')).toBeFocused();
+    await dialog.getByLabel('Template name').fill('Reading group');
+    await expect(dialog.getByText('3 folders')).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath('capture.png') });
+    await action('Save template').click();
+    await expect(page.getByText('Folder template saved.')).toBeVisible();
+    const [item] = await inventory();
+    const detail = await getJson(env.api + '/api/folder-templates/' + item.id);
+    expect(detail.tree.nodes).toEqual([{ name: 'Book club', parent: null }, { name: 'Reading', parent: 0 }, { name: 'Résumé 東京', parent: 1 }]);
+    await button('Workspace root').click();
+    await create(page, 'folder', 'Archive');
+    await create(page, 'folder', 'Spring');
+    await create(page, 'folder', 'Week 1');
+    const id = async (label: string) => (await tree()).folders.find((row: { name: string }) => row.name === label).id;
+    const week = await id('Week 1');
+    await folder('Book club').click();
+    await page.getByRole('combobox', { name: 'Appearance', exact: true }).selectOption('cyrnava');
+    await button('New folder').click();
+    await expect(dialog.getByLabel('Destination folder')).toHaveValue(await id('Book club'));
+    await dialog.getByLabel('Destination folder').selectOption(week);
+    await dialog.getByLabel('Starting structure').selectOption(item.id);
+    const preview = dialog.getByLabel('Hierarchy preview');
+    await expect(preview).toContainText('Book club');
+    await dialog.getByLabel('Name', { exact: true }).fill('Friday · 金曜日');
+    await expect(preview).toContainText('Friday · 金曜日');
+    const branch = preview.locator('summary').first();
+    await branch.focus(); await page.keyboard.press('Enter');
+    await expect(preview.getByText('Résumé 東京')).toBeHidden();
+    await page.keyboard.press('Space'); await expect(preview.getByText('Résumé 東京')).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath('new-folder.png') });
+    const request = page.waitForRequest('**/api/folder-templates/*/folders');
+    await action('Create').click();
+    expect((await request).postDataJSON()).toEqual({ parent_id: week, ancestor_ids: [await id('Spring'), await id('Archive')],
+      name: 'Friday · 金曜日', revision: 1 });
+    await expect(folder('Friday · 金曜日')).toBeFocused();
+    await expect(folder('Friday · 金曜日')).toHaveAttribute('aria-selected', 'true');
+    await expect(folder('Reading')).toHaveCount(2);
+    const generated = await tree();
+    expect(generated.folders).toHaveLength(9);
+    await page.getByRole('combobox', { name: 'Appearance', exact: true }).selectOption('dark');
+    await button('Manage templates').click(); await action('Folder templates').click();
+    await dialog.getByLabel('Available folder templates').selectOption(item.id);
+    await dialog.getByLabel('Template name').fill('Library');
+    await action('Rename template').click();
+    await expect(dialog.getByText('Folder template renamed.')).toBeVisible();
+    await expect(dialog.getByLabel('Template name')).toHaveValue('Library');
+    await dialog.screenshot({ path: info.outputPath('manager.png') });
+    await action('Delete template').click(); await action('Keep template').click();
+    expect((await inventory())[0].revision).toBe(2);
+    await action('Delete template').click(); await action('Delete template permanently').click();
+    await expect(dialog.getByText(/No folder templates/)).toBeVisible();
+    await action('Note templates').click(); await action('Close templates').click();
+    expect(await inventory()).toEqual([]); expect(await tree()).toEqual(generated);
+    expect(await notes()).toEqual(noteTemplates); expect(await getJson(noteUrl)).toEqual(savedNote);
+    expect(await imageBytes()).toEqual(bytes); expect(writes).toEqual([]);
+  } finally { await env.shutdown(); await rm(env.directory, { recursive: true, force: true }); }
+});
+
+test('folder templates · stale snapshots, failed refresh, lost responses and no repeated writes', async ({ page }) => {
+  const env = await environment();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const api = env.api + '/api/';
+  const list = () => getJson(api + 'folder-templates');
+  const tree = () => getJson(api + 'tree');
+  const name = dialog.getByLabel('Name', { exact: true });
+  const post = async (path: string, body: object, method = 'POST') => {
+    const response = await fetch(api + path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect(response.ok).toBe(true); return response.json();
+  };
+  try {
+    await env.start();
+    const src = await post('folders', { name: 'Source' });
+    const dest = await post('folders', { name: 'Destination' });
+    const other = await post('folders', { name: 'Archive' });
+    await page.goto(env.url);
+    await page.getByRole('treeitem', { name: 'Folder Source' }).click();
+    await button('Save folder as template').click();
+    await dialog.getByLabel('Template name').fill('Layout');
+    await expect(dialog.getByText('1 folder')).toBeVisible();
+    await post('folders', { name: 'Child', parent_id: src.id });
+    await button('Save template').click();
+    await expect(dialog.getByRole('alert')).toContainText('structure changed');
+    await expect(button('Save template')).toBeDisabled();
+    await button('Refresh preview').click(); await expect(dialog.getByText('2 folders')).toBeVisible();
+    let captures = 0;
+    await page.route('**/api/folder-templates', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      captures++; await route.fetch(); await route.abort();
+    });
+    await button('Save template').click();
+    await expect(dialog.getByRole('alert')).toContainText('1 matching structures');
+    await button('Check again').click(); await expect(button('Check again')).toBeEnabled();
+    await button('Close').click(); expect(captures).toBe(1);
+    const [item] = await list();
+    async function open(label: string) {
+      await button('New folder').click();
+      await dialog.getByLabel('Destination folder').selectOption(dest.id);
+      await dialog.getByLabel('Starting structure').selectOption(item.id);
+      await expect(dialog.getByText('2 folders')).toBeVisible();
+      await name.fill(label);
+    }
+    await open('Copy');
+    await post('folder-templates/' + item.id, { name: 'Changed', revision: 1 }, 'PATCH');
+    await button('Create').click(); await expect(dialog.getByRole('alert')).toContainText(/changed/i);
+    await expect(button('Create')).toBeDisabled();
+    await button('Refresh preview').click(); await expect(button('Create')).toBeEnabled();
+    await post('folders/' + dest.id, { parent_id: other.id }, 'PATCH');
+    await button('Create').click(); await expect(dialog.getByRole('alert')).toContainText('Destination moved');
+    await expect(button('Create')).toBeDisabled(); await button('Refresh preview').click();
+    await expect(dialog.getByText('Workspace root / Archive / Destination')).toBeVisible();
+    let mutations = 0;
+    await page.route('**/api/folder-templates/*/folders', async (route) => {
+      mutations++;
+      if (mutations === 1) { await route.fetch(); return route.abort(); }
+      if (mutations === 3) return route.abort();
+      return route.continue();
+    });
+    await button('Create').evaluate((element: HTMLButtonElement) => { element.click(); element.click(); });
+    await expect(dialog.getByRole('alert')).toContainText('1 matching structures');
+    await expect(button('Create')).toHaveCount(0);
+    await button('Close').click(); expect(mutations).toBe(1);
+    await open('Copy'); await button('Create').click();
+    await expect(dialog.getByRole('alert')).toContainText('already exists');
+    await button('Cancel').click();
+    await open('Missing'); await button('Create').click();
+    await expect(dialog.getByRole('alert')).toContainText('0 matching names');
+    await button('Close').click();
+    await open('Verified');
+    await page.route('**/api/tree', (route) => route.abort(), { times: 1 });
+    await button('Create').click();
+    await expect(page.getByText(/Folder created, but the library refresh failed/)).toBeVisible();
+    await button('Refresh library').click();
+    await expect(page.getByRole('treeitem', { name: 'Folder Verified' })).toBeFocused();
+    expect(mutations).toBe(4);
+    expect((await tree()).folders).toHaveLength(8);
+  } finally { await env.shutdown(); await rm(env.directory, { recursive: true, force: true }); }
+});
+
+test('folder templates · ordinary destination changes, missing locations and small-window preview', async ({ page }, info) => {
+  const env = await environment();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const destination = dialog.getByLabel('Destination folder');
+  try {
+    await env.start(); await page.goto(env.url);
+    await create(page, 'folder', 'Arts');
+    await button('Workspace root').click();
+    await create(page, 'folder', 'Archive');
+    const api = env.api + '/api/';
+    const folders = (await getJson(api + 'tree')).folders;
+    const archive = folders.find((row: { name: string }) => row.name === 'Archive');
+    const arts = folders.find((row: { name: string }) => row.name === 'Arts');
+    await button('New folder').click();
+    await dialog.getByLabel('Name', { exact: true }).fill('Exhibition');
+    const moved = await fetch(api + 'folders/' + archive.id, { method: 'PATCH',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ parent_id: arts.id }) });
+    expect(moved.ok).toBe(true);
+    await button('Create').click(); await expect(dialog.getByRole('alert')).toContainText('Destination moved');
+    expect((await getJson(api + 'tree')).folders).toHaveLength(2);
+    await page.route('**/api/tree', (route) => route.fulfill({ json: { folders: [arts], notes: [] } }), { times: 1 });
+    await button('Refresh preview').click();
+    await expect(dialog.getByText(/Destination unavailable/)).toBeVisible();
+    await expect(button('Create')).toBeDisabled(); await expect(destination).toHaveValue(archive.id);
+    await button('Cancel').click(); await button('Refresh library').click();
+    const row = { id: 'large', name: 'Long labels', builtin: false, revision: 1 };
+    const nodes = Array.from({ length: 500 }, (_, i) => ({ name: '日本語'.repeat(62) + i, parent: i ? Math.min(i - 1, 30) : null }));
+    await page.route('**/api/folder-templates', (route) => route.fulfill({ json: [row] }));
+    await page.route('**/api/folder-templates/large', (route) => route.fulfill({ json: { ...row, tree: { version: 1, nodes } } }));
+    await page.setViewportSize({ width: 360, height: 520 });
+    await button('New folder').click();
+    await dialog.getByLabel('Starting structure').selectOption(row.id);
+    await expect(dialog.getByText('500 folders')).toBeVisible();
+    const list = dialog.getByLabel('Folder hierarchy');
+    // A scrollable tree can still squeeze deep Unicode labels to one glyph per line.
+    const lineWidth = await list.locator('li > span').last().evaluate((leaf) => {
+      const text = document.createRange();
+      text.selectNodeContents(leaf);
+      return Math.max(...Array.from(text.getClientRects(), (rect) => rect.width));
+    });
+    expect(lineWidth).toBeGreaterThanOrEqual(100);
+    await list.focus(); await page.keyboard.press('End');
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    for (const box of [dialog, list]) expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await button('Cancel').focus(); await expect(button('Cancel')).toBeInViewport();
+    await page.screenshot({ path: info.outputPath('narrow.png') });
+    await page.keyboard.press('Enter'); await expect(dialog).toBeHidden();
+    expect((await getJson(api + 'tree')).folders).toHaveLength(2);
+  } finally { await env.shutdown(); await rm(env.directory, { recursive: true, force: true }); }
+});
+
+test('folder pickers stay open after release, contain scrolling and dismiss without committing', async ({ page }, info) => {
+  const env = await environment();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const destination = dialog.getByRole('combobox', { name: 'Destination folder' });
+  const structure = dialog.getByRole('combobox', { name: 'Starting structure' });
+  const folders = Array.from({ length: 300 }, (_, i) => ({
+    id: 'f' + i, parent_id: i > 0 && i < 21 ? 'f' + (i - 1) : null,
+    name: i === 20 ? '日本語Ω'.repeat(45) : 'Shelf ' + i, sort_order: i,
+  }));
+  const open = async (control: Locator) => {
+    await control.hover();
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(control).toHaveJSProperty('disabled', false);
+    await expect(dialog.locator('select:open')).toHaveCount(1);
+  };
+  const closed = async (control: Locator, value: string) => {
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('select:open')).toHaveCount(0);
+    await expect(control).toHaveValue(value);
+  };
+  try {
+    await env.start();
+    await page.route('**/api/tree', (route) => route.fulfill({ json: { folders, notes: [] } }));
+    await page.goto(env.url);
+    await button('New folder').click();
+    // A short viewport leaves room for an upward wheel to leak into the dialog.
+    await page.setViewportSize({ width: 1024, height: 400 });
+    await dialog.evaluate((el) => { el.scrollTop = 56; });
+    await open(destination);
+    const option = destination.locator('option');
+    const listTop = () => option.first().evaluate((el) => el.getBoundingClientRect().top);
+    const y = await listTop();
+    const scroll = () => dialog.evaluate((el) => [el.scrollTop, window.scrollY]);
+    const before = await scroll();
+    expect(before[0]).toBeGreaterThan(0);
+    await option.nth(2).hover();
+    await page.mouse.wheel(0, 240);
+    await expect.poll(listTop).toBeLessThan(y);
+    await expect(dialog.locator('#structure-parent:open')).toHaveCount(1);
+    await page.mouse.wheel(0, -5000);
+    await expect.poll(listTop).toBeCloseTo(y, 0);
+    await page.mouse.wheel(0, -240);
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(await scroll()).toEqual(before);
+    await page.screenshot({ path: info.outputPath('folder-picker.png') });
+    await option.nth(2).click(); await closed(destination, 'f1');
+    await page.setViewportSize({ width: 1080, height: 860 });
+    await expect(dialog.getByText('Workspace root / Shelf 0 / Shelf 1')).toBeVisible();
+    await open(destination); await dialog.getByRole('heading').click(); await closed(destination, 'f1');
+    await open(destination); await destination.click(); await closed(destination, 'f1');
+    await open(destination); await page.keyboard.press('End'); await page.keyboard.press('Escape');
+    await closed(destination, 'f1'); await expect(destination).toBeFocused();
+    await page.keyboard.press('Space'); await page.keyboard.press('End'); await page.keyboard.press('Enter');
+    await closed(destination, 'f299');
+    await open(destination); await page.keyboard.press('Home'); await page.keyboard.press('Enter');
+    await closed(destination, '');
+    await open(structure); await page.keyboard.press('Escape'); await closed(structure, '');
+    await page.setViewportSize({ width: 360, height: 520 });
+    await open(destination);
+    const deep = option.nth(21);
+    await deep.scrollIntoViewIfNeeded();
+    await expect(deep).toBeInViewport();
+    expect(await deep.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await deep.click(); await closed(destination, 'f20');
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await button('Cancel').click();
+    await page.setViewportSize({ width: 1080, height: 860 });
+    await page.getByRole('treeitem', { name: 'Folder Shelf 0', exact: true }).click();
+    await button('Move').click();
+    await open(destination); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
+    await closed(destination, ''); await expect(destination).toBeFocused();
+    await open(destination); await destination.locator('option[value="f21"]').click(); await closed(destination, 'f21');
+    await page.keyboard.press('Escape'); await expect(dialog).toBeHidden();
+  } finally { await env.shutdown(); await rm(env.directory, { recursive: true, force: true }); }
+});

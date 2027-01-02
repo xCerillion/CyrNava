@@ -160,10 +160,14 @@ class Manifest:
     """One destination per workspace and grant. Pin IDs to detect state loss."""
 
     def __init__(self, profile, grant):
+        try:
+            selection = getattr(profile, "export_selection", profile.selection)
+        except ValueError:
+            raise DriveError(DAMAGED) from None
         self.partition = digest(
             APP_ID,
             str(profile.root.resolve()),
-            profile.selection,
+            selection,
             grant,
             "private-my-drive",
         )

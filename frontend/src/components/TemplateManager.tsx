@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deleteTemplate, getTemplates, renameTemplate } from '../templates';
 import type { TemplateSummary } from '../templates';
 
-export function TemplateManager({ onClose }: { onClose: () => void }) {
+export function TemplateManager({ onClose, onFolders }: { onClose: () => void; onFolders?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [selected, setSelected] = useState('');
@@ -45,6 +45,10 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
   }
   return <dialog ref={dialog} aria-labelledby="templates-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="templates-title">Manage templates</h2>
+    {onFolders && <div className="template-switch">
+      <button aria-pressed="true" disabled>Note templates</button>
+      <button className="secondary" disabled={busy} onClick={onFolders}>Folder templates</button>
+    </div>}
     <p>Built-in templates are always available. Save an open note as a template to add a custom entry.</p>
     {loading ? <p role="status">Loading templates...</p> : <>
       <label htmlFor="managed-template">Available templates</label>

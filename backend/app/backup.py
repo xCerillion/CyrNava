@@ -10,8 +10,15 @@ import time
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from app import folder_templates
 from app.assets import ASSET_NAME, FORMATS, MAX_BYTES, InvalidImage, validate_image
-from app.database import Database, InvalidRelationship, default_database_path
+from app.database import (
+    Database,
+    InvalidRelationship,
+    default_database_path,
+    expected_schema,
+    schema_definition,
+)
 from app.models import Note, validate_document
 from app.profile import ProfileBusy, profile_lock
 from app.templates import validate_saved_templates
@@ -38,7 +45,9 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_profile(directory: Path, *, bounded=False) -> dict[str, str]:
+def validate_profile(
+    directory: Path, *, bounded=False, repair_search=False
+) -> dict[str, str]:
     """Read-only validation; never initialize or repair a backup as a side effect."""
     database = directory / "engage.sqlite3"
     if not database.is_file() or database.is_symlink():
@@ -59,8 +68,18 @@ def validate_profile(directory: Path, *, bounded=False) -> dict[str, str]:
         if connection.execute("PRAGMA integrity_check").fetchall()[0][0] != "ok":
             raise BackupError("Database integrity check failed.")
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (3, 4, 5):
+        if version not in (3, 4, 5, 6):
             raise BackupError("Unsupported schema. Upgrade CyrNava before backing up.")
+
+        layout = schema_definition(connection)
+        expected = expected_schema(version)
+        if repair_search and version in (5, 6):
+            # Only the offline index rebuilder can accept missing derived objects.
+            derived = expected_schema(5).keys() - expected_schema(4).keys()
+            layout = {k: v for k, v in layout.items() if k not in derived}
+            expected = {k: v for k, v in expected.items() if k not in derived}
+        if layout != expected:
+            raise BackupError("Unexpected database schema.")
         if connection.execute("PRAGMA foreign_key_check").fetchone():
             raise BackupError("Database contains broken relationships.")
         parents = {
@@ -113,6 +132,11 @@ def validate_profile(directory: Path, *, bounded=False) -> dict[str, str]:
                 validate_saved_templates(connection)
             except InvalidImage:
                 raise BackupError("A template image failed validation.") from None
+        if version == 6:
+            try:
+                folder_templates.validate_saved(connection)
+            except (ValueError, sqlite3.Error):
+                raise BackupError("Invalid folder template storage.") from None
         return files
     finally:
         connection.close()

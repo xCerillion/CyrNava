@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from app.documents import validate_document
+from app.folder_templates import validate_label
 
 Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -63,6 +64,7 @@ class CreateFolder(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Title
     parent_id: UUID | None = None
+    ancestor_ids: list[UUID] | None = None
 
 
 class UpdateFolder(BaseModel):
@@ -167,3 +169,47 @@ class SearchResponse(BaseModel):
     query: str
     total: int
     results: list[SearchResult]
+
+
+FolderTemplateLabel = Annotated[str, AfterValidator(validate_label)]
+
+
+class FolderTemplateNode(BaseModel):
+    name: str
+    parent: int | None
+
+
+class FolderDefinition(BaseModel):
+    version: int
+    nodes: list[FolderTemplateNode]
+
+
+class FolderTemplate(TemplateSummary):
+    tree: FolderDefinition
+
+
+class FolderCapturePreview(BaseModel):
+    tree: FolderDefinition
+    fingerprint: str
+
+
+class CaptureFolderTemplate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: FolderTemplateLabel
+    source_folder_id: UUID
+    fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class RenameFolderTemplate(DeleteTemplate):
+    name: FolderTemplateLabel
+
+
+class InstantiateFolderTemplate(RenameFolderTemplate):
+    parent_id: UUID | None
+    ancestor_ids: list[UUID] = Field(default_factory=list)
+
+
+class CreatedFolders(BaseModel):
+    root_folder_id: str
+    parent_id: str | None
+    created_folders: int

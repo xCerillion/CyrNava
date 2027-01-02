@@ -273,7 +273,9 @@ def manage(app, root):
                 QMessageBox.question(
                     self,
                     "Confirm recovery",
-                    "Switch only after integrity validation? The current workspace and its browser drafts remain preserved.",
+                    "Switch after integrity validation? Older workspaces are copied "
+                    "and upgraded separately. Their browser drafts stay with the "
+                    "original. The current workspace and its drafts are preserved.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )

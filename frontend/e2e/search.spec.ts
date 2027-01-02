@@ -348,6 +348,8 @@ from pathlib import Path
 with sqlite3.connect(Path(sys.argv[1]) / "engage.sqlite3") as connection:
     for name in ("note_search_insert", "note_search_update", "note_search_delete"):
         connection.execute("DROP TRIGGER IF EXISTS " + name)
+    assert connection.execute("SELECT count(*) FROM folder_templates").fetchone()[0] == 0
+    connection.execute("DROP TABLE folder_templates")
     connection.execute("DROP TABLE note_search")
     connection.execute("DROP TABLE note_search_documents")
     for table in ("notes", "templates"):
@@ -374,7 +376,8 @@ with sqlite3.connect(Path(sys.argv[1]) / "engage.sqlite3") as connection:
     const image = editor.locator('img[src^="/api/assets/"]').first(); await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((element) => { const image = element as HTMLImageElement; return image.complete && image.naturalWidth > 0; })).toBe(true);
     expect(await app.get(`/api/notes/${rich.id}`)).toEqual(rich); expect(await app.get(`/api/notes/${copy.id}`)).toEqual(originalCopy);
-    await app.stop(); const migrated = canonicalSnapshot(app); expect(migrated.version).toBe(5);
+    expect(await app.get('/api/folder-templates')).toEqual([]);
+    await app.stop(); const migrated = canonicalSnapshot(app); expect(migrated.version).toBe(6);
     expect(migrated.canonical).toEqual(before.canonical); expect(migrated.asset_hashes).toEqual(before.asset_hashes);
     await app.start(); await page.reload(); await expect(title).toHaveValue(rich.title); await query.fill('legacyprob');
     await expect(search.getByRole('option')).toHaveCount(3); await app.stop(); expect(canonicalSnapshot(app)).toEqual(migrated);

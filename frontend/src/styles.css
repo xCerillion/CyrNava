@@ -117,6 +117,37 @@ dialog { width: min(560px, 90vw); max-height: 85vh; overflow: auto; border: 1px 
 dialog::backdrop { background: rgb(15 23 42 / 40%); }
 dialog h2 { font-size: 22px; margin-bottom: 20px; overflow-wrap: anywhere; }
 dialog select { width: 100%; padding: 10px; font: inherit; border: 1px solid var(--control-border); }
+/* Keep these pickers inside WebEngine's top layer, avoiding a transient Qt
+   popup on Wayland. The select retains its native form and keyboard semantics. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  dialog :is(#structure-parent, #structure-list, #destination),
+  dialog :is(#structure-parent, #structure-list, #destination)::picker(select) {
+    appearance: base-select;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--control-border);
+    border-radius: 6px;
+  }
+  dialog :is(#structure-parent, #structure-list, #destination)::picker(select) {
+    width: anchor-size(width);
+    max-width: calc(100vw - 24px);
+    max-height: min(18rem, 42vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+  }
+  dialog :is(#structure-parent, #structure-list, #destination) option {
+    padding: 7px 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  dialog :is(#structure-parent, #structure-list, #destination) option:checked { background: var(--selected); }
+  dialog :is(#structure-parent, #structure-list, #destination) option:hover { background: var(--hover); }
+  dialog :is(#structure-parent, #structure-list, #destination) option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .recovery-document { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -167,3 +198,28 @@ summary:focus-visible, main:focus-visible { outline: 2px solid var(--accent); ou
    its default disabled text and translucent empty-paragraph hint are too dim. */
 .bn-root[data-color-scheme] { --bn-colors-disabled-text: var(--muted); --mantine-color-dimmed: var(--muted); }
 .bn-editor .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after { color: var(--muted); opacity: 1; }
+
+.template-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.template-switch button:not(.mantine-UnstyledButton-root), .folder-dialog button:not(.mantine-UnstyledButton-root) { margin: 0; }
+.template-switch button[aria-pressed="true"] { opacity: 1; }
+.folder-dialog { overflow-wrap: anywhere; }
+.folder-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.folder-dialog :is(p, .dialog-actions, .template-switch) { margin: 0; }
+.folder-dialog select { border-radius: 6px; text-overflow: ellipsis; }
+.folder-dialog .hint { margin-top: 5px; }
+.structure-preview { background: var(--sidebar); border: 1px solid var(--border); border-radius: 7px; }
+.structure-preview > div { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 10px 14px; font-size: 14px; border-bottom: 1px solid var(--border); }
+.structure-preview > div span { color: var(--muted); }
+.structure-preview ul { list-style: none; margin: 0; padding: 0; }
+.structure-preview > ul { padding: 8px; max-height: clamp(120px, 29vh, 330px); overflow: auto; }
+.structure-preview ul ul { margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--border); }
+.structure-preview ul.deep { margin-left: 1px; padding-left: 0; }
+@media (max-width: 640px) {
+  .structure-preview ul ul:not(.deep) { margin-left: 4px; padding-left: 2px; }
+}
+.structure-preview summary, .structure-preview li > span { padding: 4px 6px; border-radius: 4px; white-space: pre-wrap; }
+.structure-preview li > span { display: block; padding-left: 24px; }
+.structure-preview summary { cursor: pointer; }
+.structure-preview summary:hover { background: var(--hover); }
+.structure-preview :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.structure-preview .ui-icon { color: var(--accent); margin-right: 7px; vertical-align: middle; }

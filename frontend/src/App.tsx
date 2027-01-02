@@ -9,7 +9,10 @@ import { ManagementDialog } from './components/ManagementDialog';
 import type { DialogState } from './components/ManagementDialog';
 import { createNote, createNoteFromTemplate, deleteNote, getNote, updateNote } from './notes';
 import type { Note } from './notes';
-import { createFolder, deleteFolder, getDeletionImpact, getTree, updateFolder } from './library';
+import { pendingFolderChange } from './folderTemplates';
+import { FolderDialog } from './components/FolderDialog';
+import type { FolderState } from './components/FolderDialog';
+import { deleteFolder, getDeletionImpact, getTree, updateFolder } from './library';
 import type { DirectoryData } from './library';
 import { ancestorIds, itemKey } from './tree';
 import type { TreeItem } from './tree';
@@ -50,9 +53,12 @@ function Workspace() {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dialog, setDialog] = useState<DialogState | FolderState | null>(null);
+  const pendingRoot = useRef<string | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
   const [templateManager, setTemplateManager] = useState(false);
-  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(() => pendingFolderChange()
+    ? 'Interrupted folder change. Review the library and Manage templates before a new operation.' : null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchRefresh, setSearchRefresh] = useState(0);
   const editor = useRef<NoteHandle>(null);
@@ -189,8 +195,27 @@ function Workspace() {
     : selectedNote ? { kind: 'note', value: selectedNote } : undefined;
   const parent = selectedItem?.kind === 'folder' ? selectedItem.value.id : selectedItem?.value.folder_id || null;
 
-  function newItem(kind: 'new-folder' | 'new-note') {
-    void perform(async () => { setDialog({ kind, parent }); });
+  function openFolders(button: HTMLElement, state: FolderState) {
+    trigger.current = button;
+    void perform(async () => { setDialog(state); });
+  }
+  function closeTemplates(notice?: string) {
+    setDialog(null); setTemplateManager(false);
+    if (notice) setTemplateNotice(notice);
+    const previous = trigger.current;
+    requestAnimationFrame(() => { if (previous?.isConnected && !document.querySelector('dialog[open]')) previous.focus(); });
+  }
+  function showFolder(id: string, tree?: DirectoryData) {
+    setDialog(null);
+    if (!tree) {
+      pendingRoot.current = id;
+      setTemplateNotice('Folder created, but the library refresh failed. Use Refresh library to show it.');
+      return;
+    }
+    pendingRoot.current = null;
+    if (tree.folders.some((folder) => folder.id === id)) {
+      setSelected('folder:' + id); reveal(tree, id);
+    } else setTemplateNotice('Folder created but no longer in the library. Review the destination.');
   }
   function manage(kind: ManagementAction, target: TreeItem) {
     if (working || dialog || templateManager) return;
@@ -210,14 +235,10 @@ function Workspace() {
     catch (failure) { throw new Error(`The change completed, but the library refresh failed. Use Refresh library. ${failure instanceof Error ? failure.message : ''}`, { cause: failure }); }
   }
   function submit(value: string, template?: TemplateSummary) {
-    if (!dialog) return;
+    if (!dialog || 'mode' in dialog) return;
     const state = dialog;
     void perform(async () => {
-      if (state.kind === 'new-folder') {
-        const created = await createFolder(value, state.parent);
-        setSelected(`folder:${created.id}`);
-        const tree = await refreshAfterChange(); reveal(tree, created.id);
-      } else if (state.kind === 'new-note') {
+      if (state.kind === 'new-note') {
         const created = template ? await createNoteFromTemplate(template.id, template.revision, value, state.parent)
           : await createNote({ title: value, document_json: createEmptyDocument(), folder_id: state.parent });
         setNote(created); remember(created.id); setSelected(`note:${created.id}`);
@@ -262,8 +283,8 @@ function Workspace() {
       <GlobalSearch disabled={blocked} refreshVersion={searchRefresh} onOpen={openSearchNote} />
       <button className="secondary root-button" disabled={blocked} onClick={() => setSelected(null)}><Icon name="home" />Workspace root</button>
       <div className="library-actions create-actions">
-        <button disabled={blocked} onClick={() => newItem('new-folder')}><Icon name="folder" />New folder</button>
-        <button className="secondary new-note-button" disabled={blocked} onClick={() => newItem('new-note')}><Icon name="note" />New note</button>
+        <button disabled={blocked} onClick={(event) => openFolders(event.currentTarget, { mode: 'create', parent })}><Icon name="folder" />New folder</button>
+        <button className="secondary new-note-button" disabled={blocked} onClick={() => void perform(async () => { setDialog({ kind: 'new-note', parent }); })}><Icon name="note" />New note</button>
       </div>
       <DirectoryTree data={data} expanded={expanded} selected={selected} openedNote={note?.id || null}
         busy={blocked} onSelect={selectItem} onManage={manage}
@@ -273,7 +294,13 @@ function Workspace() {
           disabled={blocked || !selectedItem} onClick={() => selectedItem && manage(action, selectedItem)}>
           <Icon name={action} />{action[0].toUpperCase() + action.slice(1)}
         </button>)}
-        <button className="secondary refresh-button" disabled={blocked} onClick={() => void perform(async () => { await refreshTree(); })}><Icon name="refresh" />Refresh library</button>
+        {selectedFolder && <button className="secondary" disabled={blocked}
+          onClick={(event) => openFolders(event.currentTarget, { mode: 'capture', source: selectedFolder.id })}>
+          <Icon name="save" />Save folder as template</button>}
+        <button className="secondary refresh-button" disabled={blocked} onClick={() => void perform(async () => {
+          const tree = await refreshTree();
+          if (pendingRoot.current) showFolder(pendingRoot.current, tree);
+        })}><Icon name="refresh" />Refresh library</button>
       </div>
       <p className="status" role="status" data-health={health}>Backend at page load: {health}</p>
       <p className="hint">Arrow keys navigate. Enter opens notes or toggles folders. F2 renames; Delete asks for confirmation.</p>
@@ -288,7 +315,10 @@ function Workspace() {
             const next = !navigationCollapsed; setNavigationCollapsed(next);
             try { localStorage.setItem(NAVIGATION_KEY, String(next)); } catch { /* Preference remains usable for this page. */ }
           }}><Icon name={navigationCollapsed ? 'show' : 'hide'} />{navigationCollapsed ? 'Show navigation' : 'Hide navigation'}</button>
-        <button className="secondary" disabled={blocked} onClick={() => void perform(async () => { setTemplateManager(true); })}><Icon name="templates" />Manage templates</button>
+        <button className="secondary" disabled={blocked} onClick={(event) => {
+          trigger.current = event.currentTarget;
+          void perform(async () => { setTemplateManager(true); });
+        }}><Icon name="templates" />Manage templates</button>
         <button className="secondary" disabled={blocked || !note} onClick={() => note && void perform(async () => {
           const revision = editor.current!.getRevision();
           setDialog({ kind: 'save-template', parent: null, note: { ...note, revision } });
@@ -304,8 +334,11 @@ function Workspace() {
         <PersistentNote key={`${note.id}:${editorEpoch}`} note={note} ref={editor} theme={cyrnava ? 'cyrnava' : theme} locked={desktopClosing || working || dialog !== null || templateManager || lifecycleProblem !== null} onSaved={noteSaved} onRecovered={(saved) => { setNote(saved); setEditorEpoch((n) => n + 1); setError(null); noteSaved(); }} />
         : <header><h2>Select or create a note</h2><p>Choose a note in the library, or use New folder and New note to start.</p></header>}
     </main>
-    {dialog && <ManagementDialog state={dialog} data={data} busy={working} error={error}
-      onClose={() => { if (!working) { setDialog(null); setError(null); } }} onSubmit={submit} />}
-    {templateManager && <TemplateManager onClose={() => setTemplateManager(false)} />}
+    {dialog && ('mode' in dialog ? <FolderDialog state={dialog} data={data} refresh={refreshTree}
+      onClose={closeTemplates} onCreated={showFolder} onNotes={() => { setDialog(null); setTemplateManager(true); }} />
+      : <ManagementDialog state={dialog} data={data} busy={working} error={error}
+      onClose={() => { if (!working) { setDialog(null); setError(null); } }} onSubmit={submit} />)}
+    {templateManager && <TemplateManager onClose={() => closeTemplates()}
+      onFolders={() => { setTemplateManager(false); setDialog({ mode: 'manage' }); }} />}
   </div>;
 }

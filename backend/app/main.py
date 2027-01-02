@@ -14,6 +14,7 @@ from app.assets import MAX_BYTES, AssetStore, InvalidImage
 from app.database import (
     Database,
     DeletionConflict,
+    FolderConflict,
     FolderNotFound,
     InvalidRelationship,
     NoteNotFound,
@@ -21,8 +22,11 @@ from app.database import (
     default_database_path,
 )
 from app.desktop_security import DesktopAuthorization, DesktopSession
+from app.folder_template_store import FolderTemplateStore
 from app.lifecycle import Sessions, install_lifecycle
 from app.models import (
+    CaptureFolderTemplate,
+    CreatedFolders,
     CreateFolder,
     CreateNote,
     CreateTemplate,
@@ -32,8 +36,12 @@ from app.models import (
     DeletionImpact,
     DirectoryTree,
     Folder,
+    FolderCapturePreview,
+    FolderTemplate,
+    InstantiateFolderTemplate,
     InstantiateTemplate,
     Note,
+    RenameFolderTemplate,
     RenameTemplate,
     SearchResponse,
     TemplateSummary,
@@ -65,6 +73,7 @@ def create_app(
                 application.state.templates = TemplateStore(
                     database, application.state.assets
                 )
+                application.state.folder_templates = FolderTemplateStore(database)
                 application.state.assets.cleanup()
                 application.state.upload_slots = asyncio.Semaphore(2)
                 yield
@@ -150,6 +159,68 @@ def create_app(
             },
         )
 
+    @application.exception_handler(FolderConflict)
+    async def folder_conflict(_request: Request, error: FolderConflict):
+        return JSONResponse(status_code=409, content={"detail": str(error)})
+
+    @application.get("/api/folder-templates", response_model=list[TemplateSummary])
+    def list_folder_templates(request: Request):
+        return request.app.state.folder_templates.list()
+
+    @application.get(
+        "/api/folder-templates/capture-preview/{source_folder_id}",
+        response_model=FolderCapturePreview,
+    )
+    def preview_folder_capture(source_folder_id: UUID, request: Request):
+        return request.app.state.folder_templates.preview(str(source_folder_id))
+
+    @application.get(
+        "/api/folder-templates/{template_id}", response_model=FolderTemplate
+    )
+    def get_folder_template(template_id: str, request: Request):
+        return request.app.state.folder_templates.get(template_id)
+
+    @application.post(
+        "/api/folder-templates", response_model=TemplateSummary, status_code=201
+    )
+    def capture_folder_template(body: CaptureFolderTemplate, request: Request):
+        return request.app.state.folder_templates.capture(
+            body.name, str(body.source_folder_id), body.fingerprint
+        )
+
+    @application.patch(
+        "/api/folder-templates/{template_id}", response_model=TemplateSummary
+    )
+    def rename_folder_template(
+        template_id: str, body: RenameFolderTemplate, request: Request
+    ):
+        return request.app.state.folder_templates.rename(
+            template_id, body.revision, body.name
+        )
+
+    @application.delete("/api/folder-templates/{template_id}", status_code=204)
+    def delete_folder_template(
+        template_id: str, body: DeleteTemplate, request: Request
+    ):
+        request.app.state.folder_templates.delete(template_id, body.revision)
+        return Response(status_code=204)
+
+    @application.post(
+        "/api/folder-templates/{template_id}/folders",
+        response_model=CreatedFolders,
+        status_code=201,
+    )
+    def instantiate_folder_template(
+        template_id: str, body: InstantiateFolderTemplate, request: Request
+    ):
+        return request.app.state.folder_templates.instantiate(
+            template_id,
+            body.revision,
+            body.name,
+            str(body.parent_id) if body.parent_id else None,
+            [str(folder_id) for folder_id in body.ancestor_ids],
+        )
+
     @application.get("/api/templates", response_model=list[TemplateSummary])
     def list_templates(request: Request):
         return request.app.state.templates.list()
@@ -189,7 +260,11 @@ def create_app(
     @application.post("/api/folders", response_model=Folder, status_code=201)
     def create_folder(body: CreateFolder, request: Request):
         return request.app.state.database.create_folder(
-            body.name, str(body.parent_id) if body.parent_id else None
+            body.name,
+            str(body.parent_id) if body.parent_id else None,
+            None
+            if body.ancestor_ids is None
+            else [str(folder_id) for folder_id in body.ancestor_ids],
         )
 
     @application.patch("/api/folders/{folder_id}", response_model=Folder)

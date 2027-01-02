@@ -176,15 +176,17 @@ def test_atomic_activation_does_not_replace_concurrent_destination(profile, tmp_
     assert (target / "sentinel").read_text() == "preserve"
 
 
-@pytest.mark.parametrize("version", [3, 4])
+@pytest.mark.parametrize("version", [3, 4, 5])
 def test_upgrade_supported_schemas(profile, tmp_path, version):
 
     source, db, note, _ = profile
     with db.connect() as con:
-        for name in ("note_search_insert", "note_search_update", "note_search_delete"):
-            con.execute(f"DROP TRIGGER {name}")
-        con.execute("DROP TABLE note_search")
-        con.execute("DROP TABLE note_search_documents")
+        con.execute("DROP TABLE folder_templates")
+        if version < 5:
+            for action in ("insert", "update", "delete"):
+                con.execute(f"DROP TRIGGER note_search_{action}")
+            con.execute("DROP TABLE note_search")
+            con.execute("DROP TABLE note_search_documents")
         if version == 3:
             con.execute("DROP TABLE template_images")
             con.execute("DROP TABLE templates")
@@ -193,7 +195,7 @@ def test_upgrade_supported_schemas(profile, tmp_path, version):
     m.migrate(backup, tmp_path / "restored")
     restored = Database(tmp_path / "restored/engage.sqlite3")
     assert restored.get(note) == db.get(note)
-    assert m.inspect(tmp_path / "restored")["schema"] == 5
+    assert m.inspect(tmp_path / "restored")["schema"] == 6
 
 
 def test_generation_activation_and_rollback_preserve_previous(

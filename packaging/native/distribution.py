@@ -52,6 +52,31 @@ def build_tools(directory):
     source.require(node_available(), "Private Node/npm version check failed")
 
 
+def verify_current(engine, release, receipt, entry, old, metadata, files):
+    """Same-source no-op after the caller verifies the installed identity."""
+    source.require(
+        metadata["release_version"] == old["version"], "Expected current release"
+    )
+    expected = (
+        receipt.get("desktop_sha256")
+        or hashlib.sha256(
+            engine.desktop_entry(release, APP, False, native=True)
+        ).hexdigest()
+    )
+    source.require(
+        engine.digest(engine.regular(entry)) == expected,
+        "Desktop entry differs. Review before proceeding.",
+    )
+    data = json.dumps(
+        source.source_inventory(metadata, files), sort_keys=True, indent=2
+    )
+    source.require(
+        hashlib.sha256((data + "\n").encode()).hexdigest()
+        == old["source_snapshot_sha256"],
+        "Different source with the same version. No replacement permitted.",
+    )
+
+
 def preflight(engine, root, operation, metadata, files):
     engine.host_supported()
     profile, applications = engine.deployment_paths(root, False)
@@ -87,24 +112,7 @@ def preflight(engine, root, operation, metadata, files):
     print(f"Installed v{old['version']} · published v{version}", flush=True)
     ops = engine.support(source.ROOT / "desktop", "native_operations")
     if version == old["version"]:
-        expected = (
-            receipt.get("desktop_sha256")
-            or hashlib.sha256(
-                engine.desktop_entry(release, APP, False, native=True)
-            ).hexdigest()
-        )
-        source.require(
-            engine.digest(engine.regular(entry)) == expected,
-            "Desktop entry differs. Review before proceeding.",
-        )
-        data = json.dumps(
-            source.source_inventory(metadata, files), sort_keys=True, indent=2
-        )
-        source.require(
-            hashlib.sha256((data + "\n").encode()).hexdigest()
-            == old["source_snapshot_sha256"],
-            "Different source with the same version. No replacement permitted.",
-        )
+        verify_current(engine, release, receipt, entry, old, metadata, files)
         return True
     source.require(
         ops.version_key(version) > ops.version_key(old["version"]),

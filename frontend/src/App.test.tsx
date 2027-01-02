@@ -86,7 +86,7 @@ async function searchResult(note: Note, query = 'matching') {
 describe('F-09 search navigation', () => {
   it('opens the canonical note, refreshes stale folder metadata and reveals/selects its ancestors', async () => {
     seed(original); render(<App />); await screen.findByLabelText('Note editor');
-    expect(screen.getByText('LOCAL WORKSPACE · v0.1.3')).toBeTruthy();
+    expect(screen.getByText('LOCAL WORKSPACE · v0.1.4')).toBeTruthy();
     const destination = { ...original, id: 'new-note', title: 'Remote result', folder_id: 'child', document_json: [{ type: 'codeBlock', content: [{ type: 'text', text: 'native code', styles: {} }] }] };
     // Simulate another tab adding a note/folders after the initial library read.
     tree.folders.push(makeFolder('parent', 'Root'), makeFolder('child', 'Nested', 'parent')); seed(destination);
@@ -276,7 +276,7 @@ it('creates a root folder, subfolder, and note inside the selected folder', asyn
   await createThroughDialog('folder', 'B01');
   await createThroughDialog('note', 'Nmap');
   expect(createFolder).toHaveBeenNthCalledWith(1, 'HTB Academy', null);
-  expect(createFolder).toHaveBeenNthCalledWith(2, 'B01', 'folder-1');
+  expect(createFolder).toHaveBeenNthCalledWith(2, 'B01', 'folder-1', []);
   expect(createNote).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nmap', folder_id: 'folder-2' }));
   expect(screen.getByRole('treeitem', { name: 'Note Nmap' })).toHaveAttribute('aria-level', '3');
 });
@@ -543,4 +543,24 @@ it('retains the template name when capture fails and preserves blank creation if
   vi.mocked(getTemplates).mockRejectedValue(new Error('offline'));
   await createThroughDialog('note', 'Still blank');
   expect(createNote).toHaveBeenCalledWith(expect.objectContaining({ document_json: [{ type: 'paragraph', content: [] }] }));
+});
+
+it.each([true, false])('protects pending edits before folder capture (save succeeds %s)', async (success) => {
+  tree.folders.push(makeFolder('f', 'Reading'));
+  seed({ ...original, folder_id: 'f' });
+  render(<App />);
+  const editor = await screen.findByLabelText('Note editor');
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Folder Reading' }));
+  fireEvent.change(screen.getByLabelText('Note title'), { target: { value: 'Current edit' } });
+  if (!success) vi.mocked(updateNote).mockRejectedValue(new ApiError('Save rejected', 409));
+  fireEvent.click(screen.getByRole('button', { name: 'Save folder as template' }));
+  if (success) {
+    await screen.findByRole('dialog'); expect(records.get(original.id)?.title).toBe('Current edit');
+    fireEvent.click(screen.getByText('Cancel'));
+  } else {
+    await screen.findByText(/Cannot leave this note/); expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('capture-preview'), expect.anything());
+  }
+  expect(screen.getByLabelText('Note editor')).toBe(editor);
+  expect(screen.getByLabelText('Note title')).toHaveValue('Current edit');
 });
